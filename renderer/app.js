@@ -502,7 +502,7 @@
     m.className = 'about-mask';
     m.innerHTML = `
       <div class="about-card">
-        <div class="about-logo">L</div>
+        <div class="about-logo"><img src="icon.png" alt="Linboard" width="64" height="64"></div>
         <div class="about-name">Linboard</div>
         <div class="about-ver">版本 1.0.0</div>
         <div class="about-desc">简洁的白板工具：笔、橡皮、背景、选择、单点/多点书写、手背擦除与多页。</div>

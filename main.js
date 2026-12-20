@@ -16,6 +16,7 @@ function createWindow() {
     kiosk: true,
     backgroundColor: '#ffffff',
     title: 'Linboard',
+    icon: path.join(__dirname, 'renderer', 'icon.ico'),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

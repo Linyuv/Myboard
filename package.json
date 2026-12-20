@@ -18,12 +18,28 @@
     "appId": "com.linyuv.linboard",
     "productName": "Linboard",
     "artifactName": "Linboard-${version}-win-${arch}.${ext}",
-    "directories": { "output": "dist" },
-    "files": ["main.js", "renderer/**/*"],
-    "win": {
-      "target": [{ "target": "portable", "arch": ["x64"] }],
-      "signAndEditExecutable": false
+    "directories": {
+      "output": "dist"
     },
-    "portable": { "artifactName": "Linboard-${version}.exe", "requestExecutionLevel": "user" }
+    "files": [
+      "main.js",
+      "renderer/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false,
+      "icon": "renderer/icon.ico"
+    },
+    "portable": {
+      "artifactName": "Linboard-${version}.exe",
+      "requestExecutionLevel": "user"
+    }
   }
 }
