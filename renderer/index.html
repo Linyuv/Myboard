@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Linboard</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="board"></canvas>
+
+<!-- 背景 -->
+<div id="bg" class="bg"></div>
+
+<!-- 左下角：菜单 / 最小化 -->
+<div class="dock-left">
+  <div class="popup" id="menuPop" hidden>
+    <button data-act="settings">设置</button>
+    <button data-act="about">关于 Linboard</button>
+    <button data-act="clear-all">清空全部页面</button>
+  </div>
+  <div class="dock-group">
+    <button class="iconbtn" id="menuBtn" title="菜单">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+      <span>菜单</span>
+    </button>
+    <button class="iconbtn" id="minBtn" title="最小化">
+      <svg viewBox="0 0 24 24" width="22" height="22"><rect x="4" y="6" width="14" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 21h10M16 4l4 0 0 4" stroke="currentColor" stroke-width="1.8" fill="none"/></svg>
+      <span>最小化</span>
+    </button>
+  </div>
+</div>
+
+<!-- 底部居中工具栏 -->
+<div class="dock-center">
+  <!-- 二级菜单 -->
+  <div class="popup" id="penPop" hidden>
+    <div class="pop-title">笔</div>
+    <div class="sizes" id="penSizes"></div>
+    <div class="palette" id="penPalette"></div>
+    <div class="custom-row"><span>自定义</span><input type="color" id="penCustom" value="#1e2a38"></div>
+  </div>
+
+  <div class="popup" id="eraserPop" hidden>
+    <div class="pop-title">橡皮</div>
+    <button class="pop-item" data-erasemode="lasso">圈选擦除</button>
+    <button class="pop-item" data-erasemode="normal">橡皮擦除</button>
+    <div class="sub-row"><span>橡皮大小</span><input type="range" id="eraserSize" min="8" max="140" value="28"></div>
+    <div class="sub-row"><span>手背擦除</span>
+      <button class="toggle" id="palmToggle">关</button>
+    </div>
+    <button class="pop-item" id="palmCalibrate">校准手背面积…</button>
+  </div>
+
+  <div class="popup" id="bgPop" hidden>
+    <div class="pop-title">背景颜色</div>
+    <div class="palette" id="bgPalette"></div>
+    <div class="custom-row"><span>自定义</span><input type="color" id="bgCustom" value="#ffffff"></div>
+  </div>
+
+  <div class="popup" id="selectPop" hidden>
+    <div class="pop-title">选择</div>
+    <button class="pop-item" id="selDelete">删除选中</button>
+    <button class="pop-item" id="selClear">取消选中</button>
+  </div>
+
+  <div class="popup" id="clearPop" hidden>
+    <div class="pop-title">清屏</div>
+    <button class="pop-item" id="clearConfirm">清空当前页</button>
+  </div>
+
+  <div class="dock-group">
+    <button class="iconbtn" id="tPen" title="笔（菜单）">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 20l4-1 10-10-3-3L5 16l-1 4zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <span>笔</span>
+    </button>
+    <button class="iconbtn" id="tEraser" title="橡皮（菜单）">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path d="M7 17l7-7 4 4-7 7H7v-4zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <span>橡皮</span>
+    </button>
+    <button class="iconbtn" id="tBg" title="背景颜色（菜单）">
+      <svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 4a8 8 0 0 1 0 16" fill="currentColor" opacity=".35"/></svg>
+      <span>背景</span>
+    </button>
+    <button class="iconbtn" id="tSelect" title="选择（菜单）">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 4l12 6-5 1 3 7-2 1-3-7-4 4V4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <span>选择</span>
+    </button>
+    <button class="iconbtn" id="tMode" title="单点 / 多点切换">
+      <svg viewBox="0 0 24 24" width="22" height="22"><circle cx="8" cy="12" r="2.2" fill="currentColor"/><circle cx="15" cy="8" r="2.2" fill="currentColor"/><circle cx="16" cy="16" r="2.2" fill="currentColor"/></svg>
+      <span>单点</span>
+    </button>
+    <button class="iconbtn" id="tClear" title="清屏（菜单）">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 7h14M9 7V5h6v2M7 7l1 12h8l1-12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>清屏</span>
+    </button>
+  </div>
+</div>
+
+<!-- 右下角：翻页 -->
+<div class="dock-right">
+  <div class="dock-group">
+    <button class="iconbtn" id="prevPage" title="上一页">
+      <svg viewBox="0 0 24 24" width="20" height="20"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>上一页</span>
+    </button>
+    <button class="pageno" id="pageNo" title="页码">1 / 1</button>
+    <button class="iconbtn" id="nextPage" title="下一页">
+      <svg viewBox="0 0 24 24" width="20" height="20"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>下一页</span>
+    </button>
+    <button class="iconbtn" id="addPage" title="加页">
+      <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>加页</span>
+    </button>
+  </div>
+</div>
+
+<!-- 校准覆盖层 -->
+<div id="calib" class="calib" hidden>
+  <div class="calib-title">手背面积校准</div>
+  <div class="calib-tip">把<b>手背 / 手掌</b>按在下面的方框里（按一下即可）</div>
+  <div class="calib-pad" id="calibPad">把手背按在这里</div>
+  <div class="calib-val" id="calibVal">—</div>
+  <div class="calib-btns">
+    <button id="calibClose">取消</button>
+    <button id="calibSave" class="primary" disabled>保存</button>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+/* Linboard 样式 —— 布局对齐希沃 EN5：底部居中工具条 + 左右下角分组 + 二级菜单浮层 */
+:root{
+  --green:#26c160;
+  --green-2:#1ea851;
+  --btn:#e9ebe8;
+  --btn-hover:#dde0dc;
+  --text:#2b2b2b;
+  --sub:#6b6f6b;
+  --line:#e2e5e2;
+  --pop:#ffffff;
+  --shadow:0 6px 24px rgba(0,0,0,.18);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#fff;color:var(--text);
+  font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC","Segoe UI",sans-serif;user-select:none}
+#board{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;z-index:1}
+
+.bg{position:absolute;inset:0;z-index:0;background:#fff}
+
+/* ---------- 底部三组 ---------- */
+.dock-left,.dock-center,.dock-right{position:fixed;bottom:10px;z-index:20;display:flex;align-items:flex-end;gap:6px}
+.dock-left{left:10px}
+.dock-center{left:50%;transform:translateX(-50%)}
+.dock-right{right:10px;flex-direction:column;align-items:flex-end;gap:0}
+
+.dock-group{display:flex;align-items:center;background:var(--btn);border-radius:6px;padding:4px 4px;height:64px;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.iconbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  width:58px;height:56px;border:0;background:transparent;border-radius:4px;cursor:pointer;
+  color:#4a4e4a;font-size:11px;line-height:1.1;transition:background .12s}
+.iconbtn svg{display:block}
+.iconbtn:hover{background:var(--btn-hover)}
+.iconbtn.active{background:var(--green);color:#fff}
+.iconbtn.active:hover{background:var(--green-2)}
+
+.pageno{min-width:74px;height:56px;border:0;background:transparent;color:#4a4e4a;font-size:13px;cursor:default}
+
+/* 最小化窗口 */
+.mini .dock-left,.mini .dock-center{display:none}
+.mini{background:#fff}
+.mini-state .dock-right{display:none}
+
+/* ---------- 弹出层（工具栏正上方） ---------- */
+.popup{position:absolute;bottom:74px;left:50%;transform:translateX(-50%);
+  background:var(--pop);border-radius:8px;box-shadow:var(--shadow);padding:12px 14px;
+  border:1px solid var(--line);min-width:210px;z-index:30;font-size:13px}
+.popup[hidden]{display:none}
+.pop-title{font-size:12px;color:var(--sub);margin-bottom:8px}
+.popup .pop-item{display:block;width:100%;text-align:left;border:0;background:transparent;padding:9px 10px;border-radius:6px;cursor:pointer;font-size:13px;color:#333}
+.popup .pop-item:hover{background:#f0f2f0}
+.popup .pop-item.on{background:rgba(38,193,96,.12);color:var(--green);font-weight:600}
+
+.sizes{display:flex;gap:14px;justify-content:center;margin:4px 0 10px}
+.sizes button{border:0;background:transparent;padding:2px 6px;border-radius:50%;display:grid;place-items:center;cursor:pointer}
+.sizes button span{display:block;border-radius:50%;background:#333}
+.sizes button.active span{background:var(--green)}
+
+.palette{display:grid;grid-template-columns:repeat(4,34px);gap:7px;justify-content:center;margin-bottom:10px}
+.palette button{width:34px;height:34px;border-radius:4px;border:1px solid rgba(0,0,0,.12);cursor:pointer;padding:0}
+.palette button.active{outline:2px solid var(--green);outline-offset:1px}
+.custom-row,.sub-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 2px;color:#555}
+.custom-row input[type=color]{width:34px;height:28px;border:0;background:none;padding:0;cursor:pointer}
+.sub-row input[type=range]{flex:1;accent-color:var(--green)}
+.toggle{min-width:56px;height:28px;border-radius:14px;border:1px solid #d3d8d3;background:#f4f6f4;color:#666;font-size:12px;cursor:pointer}
+.toggle.on{background:var(--green);border-color:var(--green);color:#fff;font-weight:600}
+
+/* 校准层 */
+.calib{position:fixed;inset:0;z-index:100;background:rgba(20,24,26,.72);color:#fff;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+.calib[hidden]{display:none}
+.calib-title{font-size:22px;font-weight:700}
+.calib-tip{font-size:14px;opacity:.85}
+.calib-pad{width:340px;height:220px;border:2px dashed rgba(255,255,255,.7);border-radius:12px;
+  display:flex;align-items:center;justify-content:center;font-size:14px;color:rgba(255,255,255,.7);
+  touch-action:none;cursor:pointer;background:rgba(255,255,255,.06)}
+.calib-pad.got{border-color:#26c160;color:#26c160}
+.calib-val{font-size:16px;min-height:22px}
+.calib-btns{display:flex;gap:12px}
+.calib-btns button{height:38px;padding:0 26px;border-radius:8px;border:1px solid rgba(255,255,255,.35);
+  background:transparent;color:#fff;font-size:14px;cursor:pointer}
+.calib-btns button.primary{background:var(--green);border-color:var(--green);font-weight:600}
+.calib-btns button:disabled{opacity:.4;cursor:default}

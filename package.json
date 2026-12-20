@@ -1,0 +1,29 @@
+{
+  "name": "linboard",
+  "productName": "Linboard",
+  "version": "1.0.0",
+  "description": "Linboard - 黑科技白板（Electron 桌面版）",
+  "main": "main.js",
+  "author": "Linyuv",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "electron": "22.3.27",
+    "electron-builder": "24.13.3"
+  },
+  "build": {
+    "appId": "com.linyuv.linboard",
+    "productName": "Linboard",
+    "artifactName": "Linboard-${version}-win-${arch}.${ext}",
+    "directories": { "output": "dist" },
+    "files": ["main.js", "renderer/**/*"],
+    "win": {
+      "target": [{ "target": "portable", "arch": ["x64"] }],
+      "signAndEditExecutable": false
+    },
+    "portable": { "artifactName": "Linboard-${version}.exe", "requestExecutionLevel": "user" }
+  }
+}
