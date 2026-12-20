@@ -14,10 +14,24 @@
 
 <!-- 左下角：菜单 / 最小化 -->
 <div class="dock-left">
-  <div class="popup" id="menuPop" hidden>
-    <button data-act="settings">设置</button>
-    <button data-act="about">关于 Linboard</button>
-    <button data-act="clear-all">清空全部页面</button>
+  <div class="popup sidepop" id="menuPop" hidden>
+    <div class="pop-head">
+      <span class="pop-title">菜单</span>
+      <button class="pop-x" id="menuClose" title="关闭">✕</button>
+    </div>
+    <div class="menu-list">
+      <button class="pop-item" data-act="settings">设置</button>
+      <button class="pop-item" data-act="about">关于 Linboard</button>
+      <button class="pop-item" data-act="clear-all">清空全部页面</button>
+    </div>
+    <div class="menu-settings" id="menuSettings" hidden>
+      <div class="set-row"><span>笔迹粗细</span><input type="range" id="setSize" min="1" max="12" value="4"></div>
+      <div class="set-row"><span>笔迹颜色</span><input type="color" id="setColor" value="#1e2a38"></div>
+      <div class="set-row"><span>橡皮大小</span><input type="range" id="setEraser" min="8" max="140" value="28"></div>
+      <div class="set-row"><span>手背擦除</span><button class="toggle" id="setPalm">关</button></div>
+      <div class="set-row"><span>背景颜色</span><input type="color" id="setBg" value="#ffffff"></div>
+      <button class="pop-item" id="setBack">‹ 返回菜单</button>
+    </div>
   </div>
   <div class="dock-group">
     <button class="iconbtn" id="menuBtn" title="菜单">

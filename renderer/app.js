@@ -23,6 +23,8 @@
     bgPalette: $('bgPalette'), bgCustom: $('bgCustom'),
     prevPage: $('prevPage'), nextPage: $('nextPage'), pageNo: $('pageNo'), addPage: $('addPage'),
     menuBtn: $('menuBtn'), minBtn: $('minBtn'),
+    menuClose: $('menuClose'), menuSettings: $('menuSettings'), menuList: document.querySelector('.menu-list'),
+    setSize: $('setSize'), setColor: $('setColor'), setEraser: $('setEraser'), setPalm: $('setPalm'), setBg: $('setBg'), setBack: $('setBack'),
     calib: $('calib'), calibPad: $('calibPad'), calibVal: $('calibVal'),
     calibClose: $('calibClose'), calibSave: $('calibSave'),
     selDelete: $('selDelete'), selClear: $('selClear'), clearSlide: $('clearSlide'), clearThumb: $('clearThumb')
@@ -450,20 +452,46 @@
     e.stopPropagation();
     const isSame = !els.menuPop.hidden;
     closePopups();
-    if (!isSame) els.menuPop.hidden = false;
+    if (!isSame) openMenu();
   });
+  els.menuClose.addEventListener('click', () => { els.menuPop.hidden = true; });
   els.menuPop.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     const act = b.dataset.act;
-    els.menuPop.hidden = true;
-    if (act === 'about') alert('Linboard 1.0\n白板工具');
+    if (act === 'settings') {
+      els.menuList.hidden = true;
+      els.menuSettings.hidden = false;
+      openSettings();
+      return;
+    }
+    if (act === 'about') { els.menuPop.hidden = true; alert('Linboard 1.0\n白板工具'); }
     if (act === 'clear-all') {
+      els.menuPop.hidden = true;
       state.pages = [{ bg: state.bgColor, strokes: [] }];
       state.pageIndex = 0;
       updatePageUI(); render();
     }
   });
+  function openMenu() {
+    els.menuPop.hidden = false;
+    els.menuList.hidden = false;
+    els.menuSettings.hidden = true;
+  }
+  function openSettings() {
+    els.setSize.value = state.size;
+    els.setColor.value = state.color;
+    els.setEraser.value = state.eraserSize;
+    els.setBg.value = state.bgColor;
+    els.setPalm.classList.toggle('on', state.palmErase);
+    els.setPalm.textContent = state.palmErase ? '开' : '关';
+  }
+  els.setSize.addEventListener('input', () => { state.size = Number(els.setSize.value); saveSettings(); buildPenPop(); });
+  els.setColor.addEventListener('input', () => { state.color = els.setColor.value; saveSettings(); buildPenPop(); });
+  els.setEraser.addEventListener('input', () => { state.eraserSize = Number(els.setEraser.value); saveSettings(); applyEraserUI(); });
+  els.setBg.addEventListener('input', () => { setBg(els.setBg.value); buildBgPop(); });
+  els.setPalm.addEventListener('click', () => { state.palmErase = !state.palmErase; els.setPalm.classList.toggle('on', state.palmErase); els.setPalm.textContent = state.palmErase ? '开' : '关'; saveSettings(); applyEraserUI(); });
+  els.setBack.addEventListener('click', () => { els.menuList.hidden = false; els.menuSettings.hidden = true; });
 
   // 最小化窗口
   els.minBtn.addEventListener('click', () => {
