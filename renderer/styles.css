@@ -1,3 +1,4 @@
+@font-face{font-family:"Linboard Sans";src:url("fonts/noto-sans-sc-chinese-simplified-400-normal.woff2") format("woff2");font-weight:400 600;font-display:swap}
 /* Linboard 样式 —— 布局对齐希沃 EN5：底部居中工具条 + 左右下角分组 + 二级菜单浮层 */
 :root{
   --green:#26c160;
@@ -12,7 +13,7 @@
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#fff;color:var(--text);
-  font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC","Segoe UI",sans-serif;user-select:none}
+  font-family:"Linboard Sans","Microsoft YaHei","PingFang SC","Noto Sans SC","Segoe UI",sans-serif;user-select:none}
 #board{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;z-index:1}
 
 .bg{position:absolute;inset:0;z-index:0;background:#fff}
