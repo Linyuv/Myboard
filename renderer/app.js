@@ -38,7 +38,7 @@
     eraseMode: 'normal',      // normal | lasso
     bgColor: '#ffffff',
     multi: false,             // 单点(false) / 多点(true)
-    palmErase: false,
+    palmErase: true,
     palmThreshold: 30,        // 手背接触面积阈值（校准值，默认偏大）
     pages: [{ bg: '#ffffff', strokes: [] }],
     pageIndex: 0,
@@ -183,11 +183,11 @@
   // ---------- 手背擦除判定 ----------
   // 真实触摸：pointerType === 'touch'，浏览器给出 width/height 或 radiusX/radiusY
   function isPalmPointer(e) {
+    // 只要触点接触面积达到手背阈值，就视为手背擦除；不依赖当前工具
     if (!state.palmErase || e.pointerType !== 'touch') return false;
     const w = Math.max(e.width || 0, (e.radiusX || 0) * 2);
     const h = Math.max(e.height || 0, (e.radiusY || 0) * 2);
-    const area = Math.max(w, h);
-    return area >= state.palmThreshold;
+    return Math.max(w, h) >= state.palmThreshold;
   }
 
   // ---------- 指针事件 ----------
@@ -465,7 +465,7 @@
       openSettings();
       return;
     }
-    if (act === 'about') { els.menuPop.hidden = true; alert('Linboard 1.0\n白板工具'); }
+    if (act === 'about') { els.menuPop.hidden = true; openAbout(); }
     if (act === 'clear-all') {
       els.menuPop.hidden = true;
       state.pages = [{ bg: state.bgColor, strokes: [] }];
@@ -492,6 +492,28 @@
   els.setBg.addEventListener('input', () => { setBg(els.setBg.value); buildBgPop(); });
   els.setPalm.addEventListener('click', () => { state.palmErase = !state.palmErase; els.setPalm.classList.toggle('on', state.palmErase); els.setPalm.textContent = state.palmErase ? '开' : '关'; saveSettings(); applyEraserUI(); });
   els.setBack.addEventListener('click', () => { els.menuList.hidden = false; els.menuSettings.hidden = true; });
+
+  // 关于面板（自绘，不用系统原生 alert）
+  function openAbout() {
+    let m = document.getElementById('aboutMask');
+    if (m) { m.remove(); return; }
+    m = document.createElement('div');
+    m.id = 'aboutMask';
+    m.className = 'about-mask';
+    m.innerHTML = `
+      <div class="about-card">
+        <div class="about-logo">L</div>
+        <div class="about-name">Linboard</div>
+        <div class="about-ver">版本 1.0.0</div>
+        <div class="about-desc">简洁的白板工具：笔、橡皮、背景、选择、单点/多点书写、手背擦除与多页。</div>
+        <div class="about-foot">Electron · Windows x64</div>
+        <button class="about-close" id="aboutClose">关闭</button>
+      </div>`;
+    document.body.appendChild(m);
+    const close = () => m.remove();
+    m.querySelector('#aboutClose').addEventListener('click', close);
+    m.addEventListener('click', (e) => { if (e.target === m) close(); });
+  }
 
   // 最小化窗口
   els.minBtn.addEventListener('click', () => {
