@@ -467,7 +467,7 @@
 
   // 最小化窗口
   els.minBtn.addEventListener('click', () => {
-    document.body.classList.toggle('mini-state');
+    if (window.lin && window.lin.minimize) window.lin.minimize();
   });
 
   // 翻页
