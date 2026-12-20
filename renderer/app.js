@@ -25,7 +25,7 @@
     menuBtn: $('menuBtn'), minBtn: $('minBtn'),
     calib: $('calib'), calibPad: $('calibPad'), calibVal: $('calibVal'),
     calibClose: $('calibClose'), calibSave: $('calibSave'),
-    selDelete: $('selDelete'), selClear: $('selClear'), clearConfirm: $('clearConfirm')
+    selDelete: $('selDelete'), selClear: $('selClear'), clearSlide: $('clearSlide'), clearThumb: $('clearThumb')
   };
 
   const state = {
@@ -411,12 +411,39 @@
   });
   els.selClear.addEventListener('click', () => { state.selectedId = null; closePopups(); render(); });
 
-  // 清屏
-  els.clearConfirm.addEventListener('click', () => {
-    currentPage().strokes = [];
-    state.selectedId = null;
-    closePopups(); render();
-  });
+  // 清屏：滑动条（从左拖到右）触发
+  (function bindClearSlide(){
+    const slide = els.clearSlide, thumb = els.clearThumb;
+    let dragging = false, startX = 0;
+    function maxX(){ return slide.clientWidth - thumb.offsetWidth - 6; }
+    function setThumb(x){ thumb.style.left = Math.max(3, Math.min(3 + maxX(), x)) + 'px'; }
+    function doClear(){
+      currentPage().strokes = [];
+      state.selectedId = null;
+      slide.classList.add('done');
+      closePopups();
+      setTimeout(() => { slide.classList.remove('done'); setThumb(3); }, 200);
+      render();
+    }
+    function down(e){
+      dragging = true; startX = (e.touches ? e.touches[0].clientX : e.clientX) - (thumb.offsetLeft - 3);
+      slide.classList.add('sliding');
+      slide.setPointerCapture && slide.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    }
+    function move(e){
+      if(!dragging) return;
+      const x = (e.touches ? e.touches[0].clientX : e.clientX) - startX;
+      setThumb(x);
+      if(x >= maxX()){ dragging = false; slide.classList.remove('sliding'); doClear(); }
+      e.preventDefault();
+    }
+    function up(){ if(!dragging) return; dragging = false; slide.classList.remove('sliding'); setThumb(3); }
+    slide.addEventListener('pointerdown', down);
+    slide.addEventListener('pointermove', move);
+    slide.addEventListener('pointerup', up);
+    slide.addEventListener('pointercancel', up);
+  })();
 
   // 菜单（左下）
   els.menuBtn.addEventListener('click', (e) => {
