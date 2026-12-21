@@ -1,5 +1,8 @@
 /* Linboard —— 白板逻辑
- * 单点/多点模式 · 笔/橡皮(圈选+橡皮)/背景/选择/清屏 · 手背擦除+校准 · 多页
+ * 笔 / 橡皮(圈选+橡皮) / 背景 / 选择 / 单点多点 / 清屏 / 撤销 / 多页
+ * 点击工具按钮即选中并弹出二级菜单（再次点击收起）
+ * 单点模式：双指缩放 + 平移；多点模式：多指同时书写
+ * 手背擦除：笔工具下，触点接触面积达阈值自动擦除
  */
 'use strict';
 (() => {
@@ -11,20 +14,21 @@
   const cv = document.getElementById('board');
   const ctx = cv.getContext('2d');
   const bgEl = document.getElementById('bg');
-
   const $ = (id) => document.getElementById(id);
+
   const els = {
+    splash: $('splash'), splashOk: $('splashOk'),
     penPop: $('penPop'), eraserPop: $('eraserPop'), bgPop: $('bgPop'),
     selectPop: $('selectPop'), clearPop: $('clearPop'), menuPop: $('menuPop'),
-    tUndo: $('tUndo'), tPen: $('tPen'), tEraser: $('tEraser'), tBg: $('tBg'), tSelect: $('tSelect'),
-    tMode: $('tMode'), tClear: $('tClear'),
+    tUndo: $('tUndo'), tPen: $('tPen'), tEraser: $('tEraser'), tBg: $('tBg'),
+    tSelect: $('tSelect'), tMode: $('tMode'), tClear: $('tClear'),
     penSizes: $('penSizes'), penPalette: $('penPalette'), penCustom: $('penCustom'),
     eraserSize: $('eraserSize'), palmToggle: $('palmToggle'), palmCalibrate: $('palmCalibrate'),
     bgPalette: $('bgPalette'), bgCustom: $('bgCustom'),
     prevPage: $('prevPage'), nextPage: $('nextPage'), pageNo: $('pageNo'), addPage: $('addPage'),
     menuBtn: $('menuBtn'), closeBtn: $('closeBtn'),
     menuClose: $('menuClose'), menuSettings: $('menuSettings'), menuList: document.querySelector('.menu-list'),
-    setSize: $('setSize'), setColor: $('setColor'), setEraser: $('setEraser'), setPalm: $('setPalm'), setBg: $('setBg'), setBack: $('setBack'),
+    setMode: $('setMode'), setPalm: $('setPalm'), setCalibrate: $('setCalibrate'), setBack: $('setBack'),
     calib: $('calib'), calibPad: $('calibPad'), calibVal: $('calibVal'),
     calibClose: $('calibClose'), calibSave: $('calibSave'),
     selDelete: $('selDelete'), selClear: $('selClear'), clearSlide: $('clearSlide'), clearThumb: $('clearThumb')
@@ -39,7 +43,7 @@
     bgColor: '#ffffff',
     multi: false,             // 单点(false) / 多点(true)
     palmErase: true,
-    palmThreshold: 30,        // 手背接触面积阈值（校准值，默认偏大）
+    palmThreshold: 30,
     pages: [{ bg: '#ffffff', strokes: [] }],
     pageIndex: 0,
     view: { x: 0, y: 0, s: 1 },
@@ -48,13 +52,11 @@
     pointers: new Map(),
     pinch: null,
     selectedId: null,
-    drag: null,
-    allStrokes: [],
     history: [],
     historyIndex: -1
   };
 
-  // ---------- 设置持久化 ----------
+  // ---------- 设置 ----------
   function loadSettings() {
     try {
       const s = JSON.parse(localStorage.getItem(STORAGE) || '{}');
@@ -65,6 +67,7 @@
       if (s.bgColor) state.bgColor = s.bgColor;
       if (typeof s.palmErase === 'boolean') state.palmErase = s.palmErase;
       if (s.palmThreshold) state.palmThreshold = s.palmThreshold;
+      if (typeof s.multi === 'boolean') state.multi = s.multi;
     } catch (e) {}
   }
   function saveSettings() {
@@ -72,12 +75,12 @@
       localStorage.setItem(STORAGE, JSON.stringify({
         color: state.color, size: state.size, eraserSize: state.eraserSize,
         eraseMode: state.eraseMode, bgColor: state.bgColor,
-        palmErase: state.palmErase, palmThreshold: state.palmThreshold
+        palmErase: state.palmErase, palmThreshold: state.palmThreshold, multi: state.multi
       }));
     } catch (e) {}
   }
 
-  // ---------- 画布与视图 ----------
+  // ---------- 画布 ----------
   function resize() {
     const dpr = window.devicePixelRatio || 1;
     const w = window.innerWidth, h = window.innerHeight;
@@ -93,10 +96,9 @@
     const v = state.view;
     return { x: (e.clientX - v.x) / v.s, y: (e.clientY - v.y) / v.s };
   }
-
   function currentPage() { return state.pages[state.pageIndex]; }
 
-  // ---------- 撤销 / 重做 ----------
+  // ---------- 撤销 ----------
   function snapshot() {
     return JSON.stringify({ pages: state.pages, pageIndex: state.pageIndex });
   }
@@ -111,7 +113,6 @@
     if (els.tUndo) els.tUndo.disabled = state.historyIndex <= 0;
   }
   function restoreHistory(i) {
-    updateUndoBtn();
     if (i < 0 || i >= state.history.length) return;
     try {
       const d = JSON.parse(state.history[i]);
@@ -120,11 +121,12 @@
       state.selectedId = null;
       state.historyIndex = i;
       bgEl.style.background = currentPage().bg;
-      updatePageUI(); render();
-    } catch (e) {}
+      updatePageUI(); updateUndoBtn(); render();
+    } catch (e) { updateUndoBtn(); }
   }
   function undo() { restoreHistory(state.historyIndex - 1); }
 
+  // ---------- 绘制 ----------
   function render() {
     const v = state.view;
     ctx.save();
@@ -135,13 +137,13 @@
     ctx.scale(v.s, v.s);
     ctx.translate(v.x / v.s, v.y / v.s);
     const page = currentPage();
-    for (const st of page.strokes) drawStroke(st, false);
-    if (state.drawing) drawStroke(state.drawing, true);
+    for (const st of page.strokes) drawStroke(st);
+    if (state.drawing) drawStroke(state.drawing);
     if (state.lassoPts) drawLasso(state.lassoPts);
     ctx.restore();
   }
 
-  function drawStroke(st, preview) {
+  function drawStroke(st) {
     const pts = st.pts;
     if (!pts.length) return;
     ctx.save();
@@ -195,14 +197,12 @@
   // ---------- 擦除 ----------
   function eraseNormal(pos) {
     const page = currentPage();
-    state._erasing = true;
     const r = state.eraserSize / 2;
     page.strokes = page.strokes.filter(st => {
       for (const p of st.pts) if (Math.hypot(p.x - pos.x, p.y - pos.y) <= r + st.size / 2) return false;
       return true;
     });
   }
-
   function eraseLasso(poly) {
     if (poly.length < 3) return;
     const page = currentPage();
@@ -216,10 +216,9 @@
     try { if (cv.setPointerCapture) cv.setPointerCapture(e.pointerId); } catch (err) {}
   }
 
-  // ---------- 手背擦除判定 ----------
-  // 真实触摸：pointerType === 'touch'，浏览器给出 width/height 或 radiusX/radiusY
+  // ---------- 手背擦除判定（仅笔工具下生效） ----------
   function isPalmPointer(e) {
-    // 只要触点接触面积达到手背阈值，就视为手背擦除；不依赖当前工具
+    if (state.tool !== 'pen') return false;
     if (!state.palmErase || e.pointerType !== 'touch') return false;
     const w = Math.max(e.width || 0, (e.radiusX || 0) * 2);
     const h = Math.max(e.height || 0, (e.radiusY || 0) * 2);
@@ -234,27 +233,29 @@
     if (e.pointerType === 'touch') {
       state.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, id: e.pointerId, type: 'touch' });
       if (isPalmPointer(e)) {
-        // 手背/手掌：按橡皮擦处理
-        const pos = toBoard(e);
         state.pointers.get(e.pointerId).palm = true;
-        eraseNormal(pos);
+        eraseNormal(toBoard(e));
         render();
         e.preventDefault();
         return;
       }
+      // 双指缩放：仅单点模式
       if (state.pointers.size === 2 && !state.multi) {
-        // 单点模式双指：缩放/平移（不动笔迹）
-        const arr = [...state.pointers.values()];
-        const a = arr[0], b = arr[1];
-        state.pinch = {
-          mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
-          dist: Math.hypot(a.x - b.x, a.y - b.y),
-          view: { ...state.view }
-        };
-        state.drawing = null; state.lassoPts = null;
-        capture(e);
-        e.preventDefault();
-        return;
+        const arr = [...state.pointers.values()].filter(p => !p.palm);
+        if (arr.length >= 2) {
+          const a = arr[0], b = arr[1];
+          state.pinch = {
+            mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+            dist: Math.hypot(a.x - b.x, a.y - b.y),
+            view: { ...state.view }
+          };
+          state.drawing = null; state.lassoPts = null;
+          // 撤销刚才第一根手指可能已经开始画的笔迹
+          if (state.pendingStroke) { state.pendingStroke = null; }
+          capture(e);
+          e.preventDefault();
+          return;
+        }
       }
     }
     if (state.pinch) return;
@@ -315,7 +316,12 @@
   function endPointer(e) {
     state.pointers.delete(e.pointerId);
     if (state.pinch) {
-      if ([...state.pointers.values()].filter(p => !p.palm).length < 2) state.pinch = null;
+      if ([...state.pointers.values()].filter(p => !p.palm).length < 2) {
+        state.pinch = null;
+        // 结束缩放后清掉可能残留的笔迹
+        state.drawing = null;
+        render();
+      }
       return;
     }
     if (state.drawing) {
@@ -345,29 +351,36 @@
       }
       if (hit) break;
     }
-    state.selectedId = hit ? hit : null;
+    state.selectedId = hit || null;
   }
 
-  // ---------- 工具与菜单 ----------
+  // ---------- 工具与二级菜单 ----------
+  const TOOL_BTNS = [els.tPen, els.tEraser, els.tBg, els.tSelect, els.tClear];
   let activePop = null;
+
   function closePopups() {
-    [els.penPop, els.eraserPop, els.bgPop, els.selectPop, els.clearPop, els.menuPop].forEach(p => p.hidden = true);
+    [els.penPop, els.eraserPop, els.bgPop, els.selectPop, els.clearPop, els.menuPop].forEach(p => { if (p) p.hidden = true; });
     activePop = null;
-    [els.tPen, els.tEraser, els.tBg, els.tSelect, els.tClear].forEach(b => b.classList.remove('active'));
+    TOOL_BTNS.forEach(b => b.classList.remove('active'));
+    els.menuBtn.classList.remove('active');
   }
   function openPop(btn, pop) {
     const isSame = !pop.hidden;
     closePopups();
-    if (!isSame) { pop.hidden = false; btn.classList.add('active'); activePop = pop; }
+    if (!isSame) {
+      pop.hidden = false;
+      btn.classList.add('active');
+      activePop = pop;
+      // 同步设置显示
+      if (pop === els.eraserPop) applyEraserUI();
+      if (pop === els.bgPop) buildBgPop();
+    }
   }
-
   function setTool(tool) {
     state.tool = tool;
-    els.tMode.classList.toggle('active', false);
     render();
   }
 
-  // 顶部按钮：工具 + 二级菜单
   els.tUndo.addEventListener('click', () => undo());
   els.tPen.addEventListener('click', () => { setTool('pen'); openPop(els.tPen, els.penPop); });
   els.tEraser.addEventListener('click', () => { setTool('eraser'); openPop(els.tEraser, els.eraserPop); });
@@ -375,13 +388,20 @@
   els.tSelect.addEventListener('click', () => { setTool('select'); openPop(els.tSelect, els.selectPop); });
   els.tClear.addEventListener('click', () => openPop(els.tClear, els.clearPop));
   els.tMode.addEventListener('click', () => {
-    // 单点多点切换（无二级菜单）
     state.multi = !state.multi;
+    applyModeUI();
+    saveSettings();
+  });
+  function applyModeUI() {
     els.tMode.classList.toggle('active', state.multi);
     els.tMode.querySelector('span').textContent = state.multi ? '多点' : '单点';
-  });
+    if (els.setMode) {
+      els.setMode.classList.toggle('on', state.multi);
+      els.setMode.textContent = state.multi ? '多点' : '单点';
+    }
+  }
 
-  // 笔二级菜单：粗细圆点 + 色板 + 自定义色
+  // ---------- 笔面板 ----------
   function buildPenPop() {
     els.penSizes.innerHTML = '';
     SIZES.forEach(sz => {
@@ -389,10 +409,7 @@
       b.dataset.size = sz;
       b.className = sz === state.size ? 'active' : '';
       b.innerHTML = `<span style="width:${Math.max(8, sz * 2.2)}px;height:${Math.max(8, sz * 2.2)}px"></span>`;
-      b.addEventListener('click', () => {
-        state.size = sz;
-        buildPenPop(); saveSettings();
-      });
+      b.addEventListener('click', () => { state.size = sz; buildPenPop(); saveSettings(); });
       els.penSizes.appendChild(b);
     });
     els.penPalette.innerHTML = '';
@@ -407,7 +424,7 @@
   }
   els.penCustom.addEventListener('input', () => { state.color = els.penCustom.value; buildPenPop(); saveSettings(); });
 
-  // 橡皮二级菜单
+  // ---------- 橡皮面板（唯一橡皮设置位置） ----------
   function applyEraserUI() {
     els.eraserPop.querySelectorAll('[data-erasemode]').forEach(b => {
       b.classList.toggle('on', b.dataset.erasemode === state.eraseMode);
@@ -422,7 +439,7 @@
   els.eraserSize.addEventListener('input', () => { state.eraserSize = Number(els.eraserSize.value); saveSettings(); });
   els.palmToggle.addEventListener('click', () => { state.palmErase = !state.palmErase; applyEraserUI(); saveSettings(); });
 
-  // 背景颜色
+  // ---------- 背景 ----------
   function buildBgPop() {
     els.bgPalette.innerHTML = '';
     BG_PRESETS.forEach(c => {
@@ -442,7 +459,7 @@
   }
   els.bgCustom.addEventListener('input', () => { setBg(els.bgCustom.value); buildBgPop(); });
 
-  // 选择二级菜单
+  // ---------- 选择面板 ----------
   els.selDelete.addEventListener('click', () => {
     if (!state.selectedId) return;
     const page = currentPage();
@@ -453,13 +470,13 @@
   });
   els.selClear.addEventListener('click', () => { state.selectedId = null; closePopups(); render(); });
 
-  // 清屏：滑动条（从左拖到右）触发
-  (function bindClearSlide(){
+  // ---------- 清屏滑动条 ----------
+  (function bindClearSlide() {
     const slide = els.clearSlide, thumb = els.clearThumb;
     let dragging = false, startX = 0;
-    function maxX(){ return slide.clientWidth - thumb.offsetWidth - 6; }
-    function setThumb(x){ thumb.style.left = Math.max(3, Math.min(3 + maxX(), x)) + 'px'; }
-    function doClear(){
+    function maxX() { return slide.clientWidth - thumb.offsetWidth - 6; }
+    function setThumb(x) { thumb.style.left = Math.max(3, Math.min(3 + maxX(), x)) + 'px'; }
+    function doClear() {
       currentPage().strokes = [];
       state.selectedId = null;
       pushHistory();
@@ -468,34 +485,40 @@
       setTimeout(() => { slide.classList.remove('done'); setThumb(3); }, 200);
       render();
     }
-    function down(e){
-      dragging = true; startX = (e.touches ? e.touches[0].clientX : e.clientX) - (thumb.offsetLeft - 3);
+    function down(e) {
+      dragging = true;
+      startX = (e.touches ? e.touches[0].clientX : e.clientX) - (thumb.offsetLeft - 3);
       slide.classList.add('sliding');
       slide.setPointerCapture && slide.setPointerCapture(e.pointerId);
       e.preventDefault();
     }
-    function move(e){
-      if(!dragging) return;
+    function move(e) {
+      if (!dragging) return;
       const x = (e.touches ? e.touches[0].clientX : e.clientX) - startX;
       setThumb(x);
-      if(x >= maxX()){ dragging = false; slide.classList.remove('sliding'); doClear(); }
+      if (x >= maxX()) { dragging = false; slide.classList.remove('sliding'); doClear(); }
       e.preventDefault();
     }
-    function up(){ if(!dragging) return; dragging = false; slide.classList.remove('sliding'); setThumb(3); }
+    function up() { if (!dragging) return; dragging = false; slide.classList.remove('sliding'); setThumb(3); }
     slide.addEventListener('pointerdown', down);
     slide.addEventListener('pointermove', move);
     slide.addEventListener('pointerup', up);
     slide.addEventListener('pointercancel', up);
   })();
 
-  // 菜单（左下）
+  // ---------- 菜单 ----------
+  function openMenu() {
+    els.menuPop.hidden = false;
+    els.menuList.hidden = false;
+    els.menuSettings.hidden = true;
+  }
   els.menuBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const isSame = !els.menuPop.hidden;
     closePopups();
-    if (!isSame) openMenu();
+    if (!isSame) { els.menuBtn.classList.add('active'); openMenu(); }
   });
-  els.menuClose.addEventListener('click', () => { els.menuPop.hidden = true; });
+  els.menuClose.addEventListener('click', () => { els.menuPop.hidden = true; els.menuBtn.classList.remove('active'); });
   els.menuPop.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -503,7 +526,10 @@
     if (act === 'settings') {
       els.menuList.hidden = true;
       els.menuSettings.hidden = false;
-      openSettings();
+      els.setMode.textContent = state.multi ? '多点' : '单点';
+      els.setMode.classList.toggle('on', state.multi);
+      els.setPalm.classList.toggle('on', state.palmErase);
+      els.setPalm.textContent = state.palmErase ? '开' : '关';
       return;
     }
     if (act === 'about') { els.menuPop.hidden = true; openAbout(); }
@@ -511,30 +537,17 @@
       els.menuPop.hidden = true;
       state.pages = [{ bg: state.bgColor, strokes: [] }];
       state.pageIndex = 0;
+      pushHistory();
       updatePageUI(); render();
     }
   });
-  function openMenu() {
-    els.menuPop.hidden = false;
-    els.menuList.hidden = false;
-    els.menuSettings.hidden = true;
-  }
-  function openSettings() {
-    els.setSize.value = state.size;
-    els.setColor.value = state.color;
-    els.setEraser.value = state.eraserSize;
-    els.setBg.value = state.bgColor;
-    els.setPalm.classList.toggle('on', state.palmErase);
-    els.setPalm.textContent = state.palmErase ? '开' : '关';
-  }
-  els.setSize.addEventListener('input', () => { state.size = Number(els.setSize.value); saveSettings(); buildPenPop(); });
-  els.setColor.addEventListener('input', () => { state.color = els.setColor.value; saveSettings(); buildPenPop(); });
-  els.setEraser.addEventListener('input', () => { state.eraserSize = Number(els.setEraser.value); saveSettings(); applyEraserUI(); });
-  els.setBg.addEventListener('input', () => { setBg(els.setBg.value); buildBgPop(); });
-  els.setPalm.addEventListener('click', () => { state.palmErase = !state.palmErase; els.setPalm.classList.toggle('on', state.palmErase); els.setPalm.textContent = state.palmErase ? '开' : '关'; saveSettings(); applyEraserUI(); });
+  // 设置页只保留「全局/状态」项，工具专属设置都在对应工具面板里（避免冲突）
+  els.setMode.addEventListener('click', () => { state.multi = !state.multi; applyModeUI(); saveSettings(); });
+  els.setPalm.addEventListener('click', () => { state.palmErase = !state.palmErase; els.setPalm.classList.toggle('on', state.palmErase); els.setPalm.textContent = state.palmErase ? '开' : '关'; applyEraserUI(); saveSettings(); });
+  els.setCalibrate.addEventListener('click', () => { els.menuPop.hidden = true; openCalibrate(); });
   els.setBack.addEventListener('click', () => { els.menuList.hidden = false; els.menuSettings.hidden = true; });
 
-  // 关于面板（自绘，不用系统原生 alert）
+  // ---------- 关于 ----------
   function openAbout() {
     let m = document.getElementById('aboutMask');
     if (m) { m.remove(); return; }
@@ -556,12 +569,12 @@
     m.addEventListener('click', (e) => { if (e.target === m) close(); });
   }
 
-  // 最小化窗口
+  // ---------- 关闭 ----------
   els.closeBtn.addEventListener('click', () => {
     if (window.lin && window.lin.close) window.lin.close();
   });
 
-  // 翻页
+  // ---------- 翻页 ----------
   function updatePageUI() {
     const n = state.pages.length;
     els.pageNo.textContent = `${state.pageIndex + 1} / ${n}`;
@@ -583,14 +596,15 @@
     goPage(state.pages.length - 1);
   });
 
-  // 校准手背面积
-  els.palmCalibrate.addEventListener('click', () => {
+  // ---------- 手背校准 ----------
+  function openCalibrate() {
     els.calib.hidden = false;
     els.calibPad.classList.remove('got');
     els.calibVal.textContent = '—';
     els.calibSave.disabled = true;
     state.calibValue = null;
-  });
+  }
+  els.palmCalibrate.addEventListener('click', openCalibrate);
   els.calibPad.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     const w = Math.max(e.width || 0, (e.radiusX || 0) * 2);
@@ -610,28 +624,28 @@
   });
   els.calibClose.addEventListener('click', () => { els.calib.hidden = true; });
 
+  // ---------- 全局事件 ----------
   document.addEventListener('click', (e) => {
     if (e.target === cv || e.target.closest('.dock-left') || e.target.closest('.dock-center')) return;
     closePopups();
   });
-
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closePopups();
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
   });
+  window.addEventListener('resize', () => resize());
 
-  window.addEventListener('resize', () => { resize(); });
+  // ---------- 启动提示 ----------
+  els.splashOk.addEventListener('click', () => { els.splash.classList.add('hide'); setTimeout(() => els.splash.remove(), 250); });
 
   // ---------- 初始化 ----------
   loadSettings();
   buildPenPop();
   buildBgPop();
   applyEraserUI();
-  els.bgColor = state.bgColor;
-  bgEl.style.background = state.bgColor;
+  applyModeUI();
   currentPage().bg = state.bgColor;
-  els.tMode.querySelector('span').textContent = state.multi ? '多点' : '单点';
-  els.eraserSize.value = state.eraserSize;
+  bgEl.style.background = state.bgColor;
   updatePageUI();
   resize();
   render();

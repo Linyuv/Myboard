@@ -3,6 +3,9 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 
+// 任务栏右键/进程名显示为 Linboard
+app.setName('Linboard');
+
 let win = null;
 
 function createWindow() {
@@ -13,7 +16,7 @@ function createWindow() {
     minHeight: 640,
     fullscreen: true,
     frame: false,
-    kiosk: true,
+    kiosk: false,
     backgroundColor: '#ffffff',
     title: 'Linboard',
     icon: path.join(__dirname, 'renderer', 'icon.ico'),
@@ -25,9 +28,11 @@ function createWindow() {
       sandbox: false
     }
   });
+  // 任务栏/系统菜单显示应用名
+  win.setTitle('Linboard');
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => { win.setFullScreen(true); });
-  win.on('restore', () => { win.setKiosk(true); win.setFullScreen(true); });
+  win.on('restore', () => { win.setFullScreen(true); });
   // 退出全屏/退出：Esc 或 F11
   win.on('enter-full-screen', () => { win.webContents.send && null; });
   win.webContents.on('before-input-event', (evt, input) => {
