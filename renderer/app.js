@@ -22,7 +22,7 @@
     eraserSize: $('eraserSize'), palmToggle: $('palmToggle'), palmCalibrate: $('palmCalibrate'),
     bgPalette: $('bgPalette'), bgCustom: $('bgCustom'),
     prevPage: $('prevPage'), nextPage: $('nextPage'), pageNo: $('pageNo'), addPage: $('addPage'),
-    menuBtn: $('menuBtn'), minBtn: $('minBtn'),
+    menuBtn: $('menuBtn'), closeBtn: $('closeBtn'),
     menuClose: $('menuClose'), menuSettings: $('menuSettings'), menuList: document.querySelector('.menu-list'),
     setSize: $('setSize'), setColor: $('setColor'), setEraser: $('setEraser'), setPalm: $('setPalm'), setBg: $('setBg'), setBack: $('setBack'),
     calib: $('calib'), calibPad: $('calibPad'), calibVal: $('calibVal'),
@@ -242,7 +242,7 @@
         e.preventDefault();
         return;
       }
-      if (state.pointers.size === 2) {
+      if (state.pointers.size === 2 && !state.multi) {
         // 单点模式双指：缩放/平移（不动笔迹）
         const arr = [...state.pointers.values()];
         const a = arr[0], b = arr[1];
@@ -557,8 +557,8 @@
   }
 
   // 最小化窗口
-  els.minBtn.addEventListener('click', () => {
-    if (window.lin && window.lin.minimize) window.lin.minimize();
+  els.closeBtn.addEventListener('click', () => {
+    if (window.lin && window.lin.close) window.lin.close();
   });
 
   // 翻页

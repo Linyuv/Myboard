@@ -35,12 +35,8 @@ function createWindow() {
   });
 }
 
-ipcMain.on('win:minimize', () => {
-  if (!win) return;
-  win.setKiosk(false);
-  win.setFullScreen(false);
-  // 退出全屏是异步的，稍等再 minimize
-  setTimeout(() => { try { win.minimize(); } catch (e) {} }, 120);
+ipcMain.on('win:close', () => {
+  app.quit();
 });
 app.whenReady().then(createWindow);
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
