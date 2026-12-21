@@ -27,7 +27,7 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => { win.setFullScreen(true); });
-  win.on('restore', () => { win.setFullScreen(true); });
+  win.on('restore', () => { win.setKiosk(true); win.setFullScreen(true); });
   // 退出全屏/退出：Esc 或 F11
   win.on('enter-full-screen', () => { win.webContents.send && null; });
   win.webContents.on('before-input-event', (evt, input) => {
@@ -37,8 +37,10 @@ function createWindow() {
 
 ipcMain.on('win:minimize', () => {
   if (!win) return;
+  win.setKiosk(false);
   win.setFullScreen(false);
-  win.minimize();
+  // 退出全屏是异步的，稍等再 minimize
+  setTimeout(() => { try { win.minimize(); } catch (e) {} }, 120);
 });
 app.whenReady().then(createWindow);
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

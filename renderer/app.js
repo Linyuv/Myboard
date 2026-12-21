@@ -16,7 +16,7 @@
   const els = {
     penPop: $('penPop'), eraserPop: $('eraserPop'), bgPop: $('bgPop'),
     selectPop: $('selectPop'), clearPop: $('clearPop'), menuPop: $('menuPop'),
-    tPen: $('tPen'), tEraser: $('tEraser'), tBg: $('tBg'), tSelect: $('tSelect'),
+    tUndo: $('tUndo'), tPen: $('tPen'), tEraser: $('tEraser'), tBg: $('tBg'), tSelect: $('tSelect'),
     tMode: $('tMode'), tClear: $('tClear'),
     penSizes: $('penSizes'), penPalette: $('penPalette'), penCustom: $('penCustom'),
     eraserSize: $('eraserSize'), palmToggle: $('palmToggle'), palmCalibrate: $('palmCalibrate'),
@@ -49,7 +49,9 @@
     pinch: null,
     selectedId: null,
     drag: null,
-    allStrokes: []
+    allStrokes: [],
+    history: [],
+    historyIndex: -1
   };
 
   // ---------- 设置持久化 ----------
@@ -93,6 +95,35 @@
   }
 
   function currentPage() { return state.pages[state.pageIndex]; }
+
+  // ---------- 撤销 / 重做 ----------
+  function snapshot() {
+    return JSON.stringify({ pages: state.pages, pageIndex: state.pageIndex });
+  }
+  function pushHistory() {
+    state.history = state.history.slice(0, state.historyIndex + 1);
+    state.history.push(snapshot());
+    if (state.history.length > 60) state.history.shift();
+    state.historyIndex = state.history.length - 1;
+    updateUndoBtn();
+  }
+  function updateUndoBtn() {
+    if (els.tUndo) els.tUndo.disabled = state.historyIndex <= 0;
+  }
+  function restoreHistory(i) {
+    updateUndoBtn();
+    if (i < 0 || i >= state.history.length) return;
+    try {
+      const d = JSON.parse(state.history[i]);
+      state.pages = d.pages;
+      state.pageIndex = Math.min(d.pageIndex, state.pages.length - 1);
+      state.selectedId = null;
+      state.historyIndex = i;
+      bgEl.style.background = currentPage().bg;
+      updatePageUI(); render();
+    } catch (e) {}
+  }
+  function undo() { restoreHistory(state.historyIndex - 1); }
 
   function render() {
     const v = state.view;
@@ -164,6 +195,7 @@
   // ---------- 擦除 ----------
   function eraseNormal(pos) {
     const page = currentPage();
+    state._erasing = true;
     const r = state.eraserSize / 2;
     page.strokes = page.strokes.filter(st => {
       for (const p of st.pts) if (Math.hypot(p.x - pos.x, p.y - pos.y) <= r + st.size / 2) return false;
@@ -178,6 +210,10 @@
       for (const p of st.pts) if (pointInPoly(p.x, p.y, poly)) return false;
       return true;
     });
+  }
+
+  function capture(e) {
+    try { if (cv.setPointerCapture) cv.setPointerCapture(e.pointerId); } catch (err) {}
   }
 
   // ---------- 手背擦除判定 ----------
@@ -206,7 +242,7 @@
         e.preventDefault();
         return;
       }
-      if (state.pointers.size === 2 && !state.multi) {
+      if (state.pointers.size === 2) {
         // 单点模式双指：缩放/平移（不动笔迹）
         const arr = [...state.pointers.values()];
         const a = arr[0], b = arr[1];
@@ -216,7 +252,7 @@
           view: { ...state.view }
         };
         state.drawing = null; state.lassoPts = null;
-        cv.setPointerCapture && cv.setPointerCapture(e.pointerId);
+        capture(e);
         e.preventDefault();
         return;
       }
@@ -232,7 +268,7 @@
     } else if (state.tool === 'select') {
       selectAt(pos);
     }
-    cv.setPointerCapture && cv.setPointerCapture(e.pointerId);
+    capture(e);
     render();
     e.preventDefault();
   });
@@ -283,12 +319,14 @@
       return;
     }
     if (state.drawing) {
-      if (state.drawing.pts.length) currentPage().strokes.push(state.drawing);
+      if (state.drawing.pts.length) { currentPage().strokes.push(state.drawing); pushHistory(); }
       state.drawing = null;
       render();
     } else if (state.lassoPts) {
+      const before = currentPage().strokes.length;
       eraseLasso(state.lassoPts);
       state.lassoPts = null;
+      if (currentPage().strokes.length !== before) pushHistory();
       render();
     }
   }
@@ -330,6 +368,7 @@
   }
 
   // 顶部按钮：工具 + 二级菜单
+  els.tUndo.addEventListener('click', () => undo());
   els.tPen.addEventListener('click', () => { setTool('pen'); openPop(els.tPen, els.penPop); });
   els.tEraser.addEventListener('click', () => { setTool('eraser'); openPop(els.tEraser, els.eraserPop); });
   els.tBg.addEventListener('click', () => openPop(els.tBg, els.bgPop));
@@ -409,6 +448,7 @@
     const page = currentPage();
     page.strokes = page.strokes.filter(st => st !== state.selectedId);
     state.selectedId = null;
+    pushHistory();
     closePopups(); render();
   });
   els.selClear.addEventListener('click', () => { state.selectedId = null; closePopups(); render(); });
@@ -422,6 +462,7 @@
     function doClear(){
       currentPage().strokes = [];
       state.selectedId = null;
+      pushHistory();
       slide.classList.add('done');
       closePopups();
       setTimeout(() => { slide.classList.remove('done'); setThumb(3); }, 200);
@@ -538,6 +579,7 @@
   els.nextPage.addEventListener('click', () => goPage(state.pageIndex + 1));
   els.addPage.addEventListener('click', () => {
     state.pages.push({ bg: state.bgColor, strokes: [] });
+    pushHistory();
     goPage(state.pages.length - 1);
   });
 
@@ -575,6 +617,7 @@
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closePopups();
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
   });
 
   window.addEventListener('resize', () => { resize(); });
