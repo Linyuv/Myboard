@@ -142,18 +142,3 @@ html,body{margin:0;height:100%;overflow:hidden;background:#fff;color:var(--text)
 .iconbtn[disabled]:hover{background:transparent}
 .pageno{font-variant-numeric:tabular-nums;cursor:default}
 
-/* ============ 启动提示 ============ */
-.splash{position:fixed;inset:0;z-index:300;background:rgba(12,16,14,.55);
-  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
-  display:flex;align-items:center;justify-content:center;transition:opacity .25s ease}
-.splash.hide{opacity:0;pointer-events:none}
-.splash-card{width:380px;max-width:86vw;background:#fff;border-radius:22px;padding:34px 30px 26px;
-  text-align:center;box-shadow:0 30px 90px rgba(0,0,0,.4);animation:splashIn .3s cubic-bezier(.2,.8,.3,1)}
-@keyframes splashIn{from{transform:translateY(16px) scale(.96);opacity:0}to{transform:none;opacity:1}}
-.splash-logo{width:72px;height:72px;border-radius:20px;display:block;margin:0 auto 14px;box-shadow:0 10px 26px rgba(0,0,0,.25)}
-.splash-title{font-size:22px;font-weight:800;color:#16181c;letter-spacing:.6px}
-.splash-tips{margin:18px 0 0;text-align:left;font-size:13px;line-height:2;color:#4b5450}
-.splash-tips b{color:#1e9e4c}
-.splash-btn{margin-top:22px;width:100%;height:44px;border:0;border-radius:12px;background:#26c160;color:#fff;
-  font-size:15px;font-weight:700;cursor:pointer;transition:background .15s}
-.splash-btn:hover{background:#1ea851}

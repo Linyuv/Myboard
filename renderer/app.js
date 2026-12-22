@@ -17,7 +17,6 @@
   const $ = (id) => document.getElementById(id);
 
   const els = {
-    splash: $('splash'), splashOk: $('splashOk'),
     penPop: $('penPop'), eraserPop: $('eraserPop'), bgPop: $('bgPop'),
     selectPop: $('selectPop'), clearPop: $('clearPop'), menuPop: $('menuPop'),
     tUndo: $('tUndo'), tPen: $('tPen'), tEraser: $('tEraser'), tBg: $('tBg'),
@@ -47,7 +46,7 @@
     pages: [{ bg: '#ffffff', strokes: [] }],
     pageIndex: 0,
     view: { x: 0, y: 0, s: 1 },
-    drawing: null,
+    drawings: new Map(), // pointerId -> stroke（多点各画各的）
     lassoPts: null,
     pointers: new Map(),
     pinch: null,
@@ -138,7 +137,7 @@
     ctx.translate(v.x / v.s, v.y / v.s);
     const page = currentPage();
     for (const st of page.strokes) drawStroke(st);
-    if (state.drawing) drawStroke(state.drawing);
+    for (const d of state.drawings.values()) drawStroke(d);
     if (state.lassoPts) drawLasso(state.lassoPts);
     ctx.restore();
   }
@@ -249,9 +248,8 @@
             dist: Math.hypot(a.x - b.x, a.y - b.y),
             view: { ...state.view }
           };
-          state.drawing = null; state.lassoPts = null;
-          // 撤销刚才第一根手指可能已经开始画的笔迹
-          if (state.pendingStroke) { state.pendingStroke = null; }
+          state.drawings.clear();
+          state.lassoPts = null;
           capture(e);
           e.preventDefault();
           return;
@@ -262,7 +260,7 @@
 
     const pos = toBoard(e);
     if (state.tool === 'pen') {
-      state.drawing = { color: state.color, size: state.size, pts: [pos] };
+      state.drawings.set(e.pointerId, { color: state.color, size: state.size, pts: [pos] });
     } else if (state.tool === 'eraser') {
       if (state.eraseMode === 'lasso') state.lassoPts = [pos];
       else { eraseNormal(pos); render(); }
@@ -299,10 +297,11 @@
     if (palm && palm.palm) { eraseNormal(toBoard(e)); render(); e.preventDefault(); return; }
 
     const pos = toBoard(e);
-    if (state.drawing) {
-      const last = state.drawing.pts[state.drawing.pts.length - 1];
+    const dr = state.drawings.get(e.pointerId);
+    if (dr) {
+      const last = dr.pts[dr.pts.length - 1];
       if (!last || Math.hypot(pos.x - last.x, pos.y - last.y) >= 1) {
-        state.drawing.pts.push(pos);
+        dr.pts.push(pos);
         render();
       }
       e.preventDefault();
@@ -318,15 +317,15 @@
     if (state.pinch) {
       if ([...state.pointers.values()].filter(p => !p.palm).length < 2) {
         state.pinch = null;
-        // 结束缩放后清掉可能残留的笔迹
-        state.drawing = null;
+        state.drawings.clear();
         render();
       }
       return;
     }
-    if (state.drawing) {
-      if (state.drawing.pts.length) { currentPage().strokes.push(state.drawing); pushHistory(); }
-      state.drawing = null;
+    const dr = state.drawings.get(e.pointerId);
+    if (dr) {
+      state.drawings.delete(e.pointerId);
+      if (dr.pts.length) { currentPage().strokes.push(dr); pushHistory(); }
       render();
     } else if (state.lassoPts) {
       const before = currentPage().strokes.length;
@@ -636,8 +635,6 @@
   window.addEventListener('resize', () => resize());
 
   // ---------- 启动提示 ----------
-  els.splashOk.addEventListener('click', () => { els.splash.classList.add('hide'); setTimeout(() => els.splash.remove(), 250); });
-
   // ---------- 初始化 ----------
   loadSettings();
   buildPenPop();

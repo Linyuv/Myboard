@@ -41,6 +41,7 @@ function createWindow() {
 }
 
 ipcMain.on('win:close', () => {
+  if (win && !win.isDestroyed()) { try { win.destroy(); } catch (e) {} }
   app.quit();
 });
 app.whenReady().then(createWindow);
