@@ -14,20 +14,64 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-dotnet@v4
         with:
-          node-version: 20
-          cache: npm
+          dotnet-version: '8.0.x'
 
-      - name: Install deps
-        run: npm ci --no-audit --no-fund
+      - name: Publish native app
+        run: >
+          dotnet publish native/Linboard/Linboard.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:EnableCompressionInSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:PublishReadyToRun=false
+          -p:DebugType=None
+          -p:DebugSymbols=false
+          -o native/publish
 
-      - name: Build portable exe
-        run: npm run dist
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $exe = Join-Path $PWD 'native/publish/Linboard.exe'
+          $first = Start-Process -FilePath $exe -PassThru
+          try {
+            Start-Sleep -Seconds 8
+            if ($first.HasExited) {
+              throw "Linboard 启动后立即退出，退出码 $($first.ExitCode)"
+            }
+
+            $second = Start-Process -FilePath $exe -PassThru
+            try {
+              if (-not $second.WaitForExit(5000)) {
+                throw '第二个 Linboard 实例没有自动退出'
+              }
+              $first.Refresh()
+              if ($first.HasExited) {
+                throw '第一个 Linboard 实例意外退出'
+              }
+            }
+            finally {
+              if (-not $second.HasExited) {
+                Stop-Process -Id $second.Id -Force
+              }
+            }
+          }
+          finally {
+            if (-not $first.HasExited) {
+              Stop-Process -Id $first.Id -Force
+            }
+          }
+
+      - name: Rename artifact
+        shell: pwsh
+        run: Move-Item -Force 'native/publish/Linboard.exe' 'native/publish/Linboard-1.0.0.exe'
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: Linboard-win-x64
-          path: dist/*.exe
+          path: native/publish/Linboard-1.0.0.exe
           retention-days: 30

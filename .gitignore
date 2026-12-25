@@ -1,3 +1,9 @@
 node_modules/
 dist/
 .DS_Store
+native/Linboard/bin/
+native/Linboard/obj/
+native/Linboard/publish/
+native/publish/
+*.user
+.vs/

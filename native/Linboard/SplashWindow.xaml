@@ -1,0 +1,31 @@
+<Window x:Class="Linboard.SplashWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Linboard"
+        Icon="Assets/icon.ico"
+        Width="320"
+        Height="150"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="CenterScreen"
+        Background="#FFFFFF"
+        FontFamily="Microsoft YaHei UI, Microsoft YaHei, Segoe UI"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+  <Border Background="#FFFFFF" BorderBrush="#DFE3DF" BorderThickness="1">
+    <Grid Margin="26,0,22,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="62"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+      <Image Source="Assets/icon.png" Width="50" Height="50" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+      <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0">
+        <TextBlock Text="Linboard" FontSize="19" FontWeight="SemiBold" Foreground="#222222"/>
+        <TextBlock Text="正在启动，请稍候…" FontSize="12" Foreground="#777777" Margin="0,3,0,9"/>
+        <Canvas x:Name="SpinnerCanvas" Width="26" Height="26" HorizontalAlignment="Left"/>
+      </StackPanel>
+    </Grid>
+  </Border>
+</Window>
