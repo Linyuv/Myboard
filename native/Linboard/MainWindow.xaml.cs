@@ -35,6 +35,7 @@ public partial class MainWindow : Window
     };
 
     private readonly BoardView _board;
+    private bool _uiReady;
     private bool _syncing;
     private bool _syncingClear;
     private bool _updatingColor;
@@ -49,6 +50,7 @@ public partial class MainWindow : Window
         _board.BoardPressed += Board_BoardPressed;
 
         UpdateAboutVersion();
+        _uiReady = true;
         SyncChrome();
     }
 
@@ -358,7 +360,7 @@ public partial class MainWindow : Window
 
     private void PenSize_Checked(object sender, RoutedEventArgs e)
     {
-        if (_syncing) return;
+        if (!_uiReady || _syncing) return;
         if (sender is RadioButton radio && radio.Tag is string tag &&
             double.TryParse(tag, NumberStyles.Float, CultureInfo.InvariantCulture, out var size))
         {
@@ -381,21 +383,21 @@ public partial class MainWindow : Window
 
     private void EraserSizeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_syncing) return;
+        if (!_uiReady || _syncing) return;
         _board.SetEraserSize(e.NewValue);
         EraserSizeText.Text = Math.Round(e.NewValue).ToString(CultureInfo.InvariantCulture);
     }
 
     private void PalmToggle_Changed(object sender, RoutedEventArgs e)
     {
-        if (_syncing || sender is not ToggleButton toggle) return;
+        if (!_uiReady || _syncing || sender is not ToggleButton toggle) return;
         _board.SetPalmErase(toggle.IsChecked == true);
         SyncChrome();
     }
 
     private void MenuModeToggle_Changed(object sender, RoutedEventArgs e)
     {
-        if (_syncing || sender is not ToggleButton toggle) return;
+        if (!_uiReady || _syncing || sender is not ToggleButton toggle) return;
         _board.SetMulti(toggle.IsChecked == true);
         SyncChrome();
     }
@@ -441,7 +443,7 @@ public partial class MainWindow : Window
 
     private void ClearSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_syncingClear) return;
+        if (!_uiReady || _syncingClear) return;
         if (ClearSlider.Value < 99) return;
 
         _syncingClear = true;
@@ -467,7 +469,7 @@ public partial class MainWindow : Window
 
     private void ColorSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_updatingColor) return;
+        if (!_uiReady || _updatingColor) return;
         UpdateColorPreview();
     }
 
