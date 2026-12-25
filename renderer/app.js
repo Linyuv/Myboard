@@ -51,6 +51,9 @@
     pointers: new Map(),
     pinch: null,
     selectedId: null,
+    selected: [],
+    selectPts: null,
+    moving: null,
     history: [],
     historyIndex: -1
   };
@@ -118,6 +121,7 @@
       state.pages = d.pages;
       state.pageIndex = Math.min(d.pageIndex, state.pages.length - 1);
       state.selectedId = null;
+      state.selected = [];
       state.historyIndex = i;
       bgEl.style.background = currentPage().bg;
       updatePageUI(); updateUndoBtn(); render();
@@ -139,6 +143,24 @@
     for (const st of page.strokes) drawStroke(st);
     for (const d of state.drawings.values()) drawStroke(d);
     if (state.lassoPts) drawLasso(state.lassoPts);
+    if (state.selectPts) drawLasso(state.selectPts);
+    if (state.selected.length) {
+      for (const st of state.selected) {
+        if (!st.pts || !st.pts.length) continue;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const p of st.pts) {
+          if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+        }
+        const pad = st.size / 2 + 6;
+        ctx.save();
+        ctx.strokeStyle = '#2f7cf6';
+        ctx.lineWidth = 1.5 / v.s;
+        ctx.setLineDash([6 / v.s, 4 / v.s]);
+        ctx.strokeRect(minX - pad, minY - pad, (maxX - minX) + pad * 2, (maxY - minY) + pad * 2);
+        ctx.restore();
+      }
+    }
     ctx.restore();
   }
 
@@ -265,7 +287,17 @@
       if (state.eraseMode === 'lasso') state.lassoPts = [pos];
       else { eraseNormal(pos); render(); }
     } else if (state.tool === 'select') {
-      selectAt(pos);
+      const hit = hitStroke(pos);
+      if (hit) {
+        if (!state.selected.includes(hit)) setSelected([hit]);
+        state.moving = {
+          start: pos,
+          items: state.selected.map(st => ({ st, pts: st.pts.map(p => ({ x: p.x, y: p.y })) }))
+        };
+      } else {
+        setSelected([]);
+        state.selectPts = [pos];
+      }
     }
     capture(e);
     render();
@@ -297,6 +329,22 @@
     if (palm && palm.palm) { eraseNormal(toBoard(e)); render(); e.preventDefault(); return; }
 
     const pos = toBoard(e);
+    if (state.moving) {
+      const dx = pos.x - state.moving.start.x;
+      const dy = pos.y - state.moving.start.y;
+      for (const item of state.moving.items) {
+        item.st.pts = item.pts.map(p => ({ x: p.x + dx, y: p.y + dy }));
+      }
+      render();
+      e.preventDefault();
+      return;
+    }
+    if (state.selectPts) {
+      const last = state.selectPts[state.selectPts.length - 1];
+      if (Math.hypot(pos.x - last.x, pos.y - last.y) >= 2) { state.selectPts.push(pos); render(); }
+      e.preventDefault();
+      return;
+    }
     const dr = state.drawings.get(e.pointerId);
     if (dr) {
       const last = dr.pts[dr.pts.length - 1];
@@ -322,6 +370,22 @@
       }
       return;
     }
+    if (state.moving) {
+      const moved = state.moving;
+      state.moving = null;
+      const changed = moved.items.some(it => {
+        const now = it.st.pts[0]; return now && (Math.abs(now.x - it.pts[0].x) > 0.5 || Math.abs(now.y - it.pts[0].y) > 0.5);
+      });
+      if (changed) pushHistory();
+      render();
+      return;
+    }
+    if (state.selectPts) {
+      selectByPoly(state.selectPts);
+      state.selectPts = null;
+      render();
+      return;
+    }
     const dr = state.drawings.get(e.pointerId);
     if (dr) {
       state.drawings.delete(e.pointerId);
@@ -340,43 +404,83 @@
   cv.addEventListener('contextmenu', e => e.preventDefault());
 
   // ---------- 选择 ----------
-  function selectAt(pos) {
+  function strokeCenter(st) {
+    if (!st.pts.length) return { x: 0, y: 0 };
+    let x = 0, y = 0;
+    for (const p of st.pts) { x += p.x; y += p.y; }
+    return { x: x / st.pts.length, y: y / st.pts.length };
+  }
+  function hitStroke(pos) {
     const page = currentPage();
-    let hit = null;
     for (let i = page.strokes.length - 1; i >= 0; i--) {
       const st = page.strokes[i];
       for (const p of st.pts) {
-        if (Math.hypot(p.x - pos.x, p.y - pos.y) <= st.size + 8) { hit = st; break; }
+        if (Math.hypot(p.x - pos.x, p.y - pos.y) <= st.size / 2 + 8) return st;
       }
-      if (hit) break;
     }
-    state.selectedId = hit || null;
+    return null;
+  }
+  function setSelected(list) {
+    state.selected = list;
+    state.selectedId = list[0] || null;
+  }
+  function selectByPoly(poly) {
+    if (poly.length < 3) { setSelected([]); return; }
+    const page = currentPage();
+    const chosen = page.strokes.filter(st => {
+      const c = strokeCenter(st);
+      return pointInPoly(c.x, c.y, poly);
+    });
+    setSelected(chosen);
   }
 
   // ---------- 工具与二级菜单 ----------
   const TOOL_BTNS = [els.tPen, els.tEraser, els.tBg, els.tSelect, els.tClear];
   let activePop = null;
 
+  function updateToolHighlight() {
+    els.tPen.classList.toggle('active', state.tool === 'pen');
+    els.tEraser.classList.toggle('active', state.tool === 'eraser');
+    els.tSelect.classList.toggle('active', state.tool === 'select');
+  }
   function closePopups() {
     [els.penPop, els.eraserPop, els.bgPop, els.selectPop, els.clearPop, els.menuPop].forEach(p => { if (p) p.hidden = true; });
     activePop = null;
-    TOOL_BTNS.forEach(b => b.classList.remove('active'));
+    els.tBg.classList.remove('active');
+    els.tClear.classList.remove('active');
     els.menuBtn.classList.remove('active');
+    updateToolHighlight();
+  }
+  function positionPop(btn, pop) {
+    // 让菜单的中心轴与按钮中心轴共线
+    const parent = pop.offsetParent || pop.parentElement;
+    const pr = parent.getBoundingClientRect();
+    const br = btn.getBoundingClientRect();
+    const pw = pop.offsetWidth;
+    let left = br.left + br.width / 2 - pw / 2 - pr.left;
+    const minLeft = 8 - pr.left;
+    const maxLeft = window.innerWidth - 8 - pw - pr.left;
+    if (left < minLeft) left = minLeft;
+    if (left > maxLeft) left = maxLeft;
+    pop.style.left = left + 'px';
+    pop.style.transform = 'none';
   }
   function openPop(btn, pop) {
     const isSame = !pop.hidden;
     closePopups();
     if (!isSame) {
       pop.hidden = false;
-      btn.classList.add('active');
+      if (btn !== els.tBg && btn !== els.tClear) btn.classList.add('active');
+      else btn.classList.add('active');
       activePop = pop;
-      // 同步设置显示
       if (pop === els.eraserPop) applyEraserUI();
       if (pop === els.bgPop) buildBgPop();
+      positionPop(btn, pop);
     }
   }
   function setTool(tool) {
     state.tool = tool;
+    updateToolHighlight();
     render();
   }
 
@@ -460,14 +564,14 @@
 
   // ---------- 选择面板 ----------
   els.selDelete.addEventListener('click', () => {
-    if (!state.selectedId) return;
+    if (!state.selected.length) return;
     const page = currentPage();
-    page.strokes = page.strokes.filter(st => st !== state.selectedId);
-    state.selectedId = null;
+    page.strokes = page.strokes.filter(st => !state.selected.includes(st));
+    setSelected([]);
     pushHistory();
     closePopups(); render();
   });
-  els.selClear.addEventListener('click', () => { state.selectedId = null; closePopups(); render(); });
+  els.selClear.addEventListener('click', () => { setSelected([]); closePopups(); render(); });
 
   // ---------- 清屏滑动条 ----------
   (function bindClearSlide() {
@@ -478,6 +582,7 @@
     function doClear() {
       currentPage().strokes = [];
       state.selectedId = null;
+      state.selected = [];
       pushHistory();
       slide.classList.add('done');
       closePopups();
@@ -555,12 +660,16 @@
     m.className = 'about-mask';
     m.innerHTML = `
       <div class="about-card">
-        <div class="about-logo"><img src="icon.png" alt="Linboard" width="64" height="64"></div>
-        <div class="about-name">Linboard</div>
-        <div class="about-ver">版本 1.0.0</div>
-        <div class="about-desc">简洁的白板工具：笔、橡皮、背景、选择、单点/多点书写、手背擦除与多页。</div>
+        <div class="about-head">
+          <div class="about-logo"><img src="icon.png" alt="Linboard"></div>
+          <div>
+            <div class="about-name">Linboard</div>
+            <div class="about-ver">版本 1.0.0</div>
+          </div>
+        </div>
+        <div class="about-desc">白板工具</div>
         <div class="about-foot">Electron · Windows x64</div>
-        <button class="about-close" id="aboutClose">关闭</button>
+        <div class="about-foot-row"><button class="about-close" id="aboutClose">关闭</button></div>
       </div>`;
     document.body.appendChild(m);
     const close = () => m.remove();
@@ -639,6 +748,7 @@
   loadSettings();
   buildPenPop();
   buildBgPop();
+  updateToolHighlight();
   applyEraserUI();
   applyModeUI();
   currentPage().bg = state.bgColor;

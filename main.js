@@ -7,6 +7,17 @@ const path = require('path');
 app.setName('Linboard');
 
 let win = null;
+let splashWin = null;
+
+function createSplash() {
+  splashWin = new BrowserWindow({
+    width: 320, height: 150, frame: false, resizable: false, movable: true,
+    center: true, alwaysOnTop: true, skipTaskbar: true, show: true,
+    backgroundColor: '#ffffff',
+    webPreferences: { contextIsolation: true, nodeIntegration: false }
+  });
+  splashWin.loadFile(path.join(__dirname, 'splash.html'));
+}
 
 function createWindow() {
   win = new BrowserWindow({
@@ -16,6 +27,7 @@ function createWindow() {
     minHeight: 640,
     fullscreen: true,
     frame: false,
+    show: false,
     kiosk: false,
     backgroundColor: '#ffffff',
     title: 'Linboard',
@@ -31,7 +43,11 @@ function createWindow() {
   // 任务栏/系统菜单显示应用名
   win.setTitle('Linboard');
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  win.once('ready-to-show', () => { win.setFullScreen(true); });
+  win.once('ready-to-show', () => {
+    win.setFullScreen(true);
+    win.show();
+    if (splashWin && !splashWin.isDestroyed()) { splashWin.close(); splashWin = null; }
+  });
   win.on('restore', () => { win.setFullScreen(true); });
   // 退出全屏/退出：Esc 或 F11
   win.on('enter-full-screen', () => { win.webContents.send && null; });
@@ -44,5 +60,14 @@ ipcMain.on('win:close', () => {
   if (win && !win.isDestroyed()) { try { win.destroy(); } catch (e) {} }
   app.quit();
 });
-app.whenReady().then(createWindow);
-app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+// 单实例：已有实例在跑时，新进程静默退出
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+  });
+  app.whenReady().then(() => { createSplash(); createWindow(); });
+  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+}

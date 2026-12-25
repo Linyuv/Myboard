@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Linboard</title>
+<style>
+  html,body{margin:0;height:100%;background:#fff;font-family:"Microsoft YaHei","Segoe UI",sans-serif;overflow:hidden;user-select:none}
+  .box{height:100%;display:flex;align-items:center;gap:16px;padding:0 26px;box-sizing:border-box}
+  .logo{width:56px;height:56px;border-radius:12px;flex:none}
+  .txt{flex:1}
+  .title{font-size:15px;color:#1a1a1a;font-weight:600;letter-spacing:.2px}
+  .sub{margin-top:4px;font-size:12px;color:#8a8a8a}
+  .spinner{position:relative;width:26px;height:26px;flex:none}
+  .spinner i{position:absolute;left:11px;top:2px;width:4px;height:8px;border-radius:2px;background:#26c160;transform-origin:2px 11px;animation:spin 1.6s linear infinite}
+  .spinner i:nth-child(2){transform:rotate(45deg);animation-delay:.2s}
+  .spinner i:nth-child(3){transform:rotate(90deg);animation-delay:.4s}
+  .spinner i:nth-child(4){transform:rotate(135deg);animation-delay:.6s}
+  .spinner i:nth-child(5){transform:rotate(180deg);animation-delay:.8s}
+  .spinner i:nth-child(6){transform:rotate(225deg);animation-delay:1s}
+  .spinner i:nth-child(7){transform:rotate(270deg);animation-delay:1.2s}
+  .spinner i:nth-child(8){transform:rotate(315deg);animation-delay:1.4s}
+  @keyframes spin{0%{opacity:1}100%{opacity:.15}}
+</style>
+</head>
+<body>
+  <div class="box">
+    <img class="logo" src="renderer/icon.png" alt="">
+    <div class="txt">
+      <div class="title">Linboard 正在启动</div>
+      <div class="sub">请稍候…</div>
+    </div>
+    <div class="spinner"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+</body>
+</html>

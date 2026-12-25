@@ -109,25 +109,22 @@ html,body{margin:0;height:100%;overflow:hidden;background:#fff;color:var(--text)
 #setBack{margin-top:8px;border-radius:8px;background:#f4f6f4}
 #setBack:hover{background:#eaece9}
 
-/* 关于面板 */
-.about-mask{position:fixed;inset:0;z-index:200;background:rgba(15,20,18,.45);
-  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-  display:flex;align-items:center;justify-content:center;animation:aboutIn .18s ease}
-@keyframes aboutIn{from{opacity:0}to{opacity:1}}
-.about-card{width:340px;max-width:86vw;background:#fff;border-radius:20px;
-  padding:30px 26px 22px;text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.35);
-  animation:aboutCard .22s cubic-bezier(.2,.8,.3,1)}
-@keyframes aboutCard{from{transform:translateY(14px) scale(.96);opacity:0}to{transform:none;opacity:1}}
-.about-logo{width:64px;height:64px;margin:0 auto 14px;border-radius:18px;overflow:hidden;
-  box-shadow:0 8px 22px rgba(0,0,0,.28)}
+/* 关于面板 —— 朴素系统对话框风格 */
+.about-mask{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.3);
+  display:flex;align-items:center;justify-content:center}
+.about-card{width:320px;background:#fff;border:1px solid #cfcfcf;border-radius:6px;
+  padding:18px 20px 14px;box-shadow:0 4px 18px rgba(0,0,0,.18);font-size:13px;color:#222}
+.about-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.about-logo{width:40px;height:40px;border-radius:6px;overflow:hidden;flex:none}
 .about-logo img{width:100%;height:100%;display:block}
-.about-name{font-size:20px;font-weight:800;color:#1c2420;letter-spacing:.5px}
-.about-ver{margin-top:4px;font-size:12px;color:#8b938d;letter-spacing:.4px}
-.about-desc{margin-top:16px;font-size:13px;line-height:1.7;color:#5c6560}
-.about-foot{margin-top:14px;font-size:11px;color:#a4aba6;letter-spacing:.4px}
-.about-close{margin-top:20px;width:100%;height:40px;border:0;border-radius:12px;
-  background:#26c160;color:#fff;font-size:14px;font-weight:600;cursor:pointer;transition:background .15s}
-.about-close:hover{background:#1ea851}
+.about-name{font-size:15px;font-weight:600}
+.about-ver{font-size:12px;color:#888;margin-top:2px}
+.about-desc{line-height:1.7;color:#444;margin-bottom:10px}
+.about-foot{font-size:12px;color:#999;margin-bottom:14px}
+.about-close{height:30px;min-width:86px;padding:0 16px;border:1px solid #c6c6c6;border-radius:4px;
+  background:#f5f5f5;color:#222;font-size:13px;cursor:pointer}
+.about-close:hover{background:#e9e9e9}
+.about-foot-row{display:flex;justify-content:flex-end}
 
 /* ---------- 界面优化（2026-12） ---------- */
 /* 工具条：更柔和的浮层感 + 顶部细高光，按钮间距更紧凑 */
