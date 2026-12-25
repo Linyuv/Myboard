@@ -36,10 +36,15 @@ jobs:
         shell: pwsh
         run: |
           $exe = Join-Path $PWD 'native/publish/Linboard.exe'
+          $errorLog = Join-Path $PWD 'native\publish\startup-error.log'
+          $env:LINBOARD_ERROR_LOG = $errorLog
           $first = Start-Process -FilePath $exe -PassThru
           try {
             Start-Sleep -Seconds 8
             if ($first.HasExited) {
+              if (Test-Path $errorLog) {
+                Get-Content $errorLog
+              }
               throw "Linboard 启动后立即退出，退出码 $($first.ExitCode)"
             }
 

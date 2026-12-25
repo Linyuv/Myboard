@@ -1,3 +1,4 @@
+using System.IO;
 using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
@@ -12,6 +13,14 @@ public partial class App : Application
     private EventWaitHandle? _showEvent;
     private bool _ownsMutex;
     private bool _mainRevealed;
+
+    public App()
+    {
+        DispatcherUnhandledException += (_, args) =>
+            LogException("DispatcherUnhandledException", args.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            LogException("UnhandledException", args.ExceptionObject as Exception);
+    }
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -131,5 +140,32 @@ public partial class App : Application
             // 启动窗可能已随主窗体渲染自动关闭。
         }
         main.Activate();
+    }
+
+    private static void LogException(string source, Exception? exception)
+    {
+        try
+        {
+            var path = Environment.GetEnvironmentVariable("LINBOARD_ERROR_LOG");
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                path = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    "Linboard",
+                    "last-error.log");
+            }
+            var folder = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(folder))
+            {
+                Directory.CreateDirectory(folder);
+            }
+            File.AppendAllText(
+                path,
+                $"[{DateTimeOffset.Now:O}] {source}{Environment.NewLine}{exception}{Environment.NewLine}{Environment.NewLine}");
+        }
+        catch
+        {
+            // 错误日志写入失败不应再次触发异常。
+        }
     }
 }
