@@ -9,9 +9,9 @@
     <AssemblyName>Linboard</AssemblyName>
     <RootNamespace>Linboard</RootNamespace>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
-    <Version>1.0.0</Version>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.0</FileVersion>
+    <Version>1.1.0</Version>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <FileVersion>1.1.0.0</FileVersion>
     <Product>Linboard</Product>
     <AssemblyTitle>Linboard</AssemblyTitle>
     <Description>Linboard 白板</Description>

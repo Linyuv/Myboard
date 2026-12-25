@@ -70,13 +70,21 @@ jobs:
             }
           }
 
-      - name: Rename artifact
+      - name: Prepare artifact
         shell: pwsh
-        run: Move-Item -Force 'native/publish/Linboard.exe' 'native/publish/Linboard-1.0.0.exe'
+        run: |
+          [xml]$project = Get-Content 'native/Linboard/Linboard.csproj'
+          $version = @($project.Project.PropertyGroup | ForEach-Object { $_.Version }) |
+            Where-Object { $_ } |
+            Select-Object -First 1
+          if ([string]::IsNullOrWhiteSpace($version)) {
+            throw '无法从 Linboard.csproj 读取 Version'
+          }
+          Move-Item -Force 'native/publish/Linboard.exe' "native/publish/Linboard-$version.exe"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: Linboard-win-x64
-          path: native/publish/Linboard-1.0.0.exe
+          path: native/publish/Linboard-*.exe
           retention-days: 30
