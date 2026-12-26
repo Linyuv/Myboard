@@ -2,7 +2,7 @@
 
 Linboard 是给 Windows 触摸屏用的白板。打开后全屏显示，直接在屏幕上写，界面没有系统标题栏，也不用联网。
 
-当前版本：1.1.0  
+当前版本：1.1.1  
 系统：Windows 10 / 11，x64  
 下载：[Releases](https://github.com/Linyuv/Myboard/releases/latest)。文件是单文件 exe，免安装。
 
