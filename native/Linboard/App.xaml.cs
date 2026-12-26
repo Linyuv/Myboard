@@ -113,14 +113,7 @@ public partial class App : Application
     private void BringMainWindowToFront()
     {
         if (MainWindow is not MainWindow main) return;
-        if (main.WindowState == WindowState.Minimized)
-        {
-            main.WindowState = WindowState.Maximized;
-        }
-        main.Show();
-        main.Activate();
-        main.Topmost = true;
-        main.Topmost = false;
+        main.BringToFront();
     }
 
     private void RevealMain(MainWindow main, SplashWindow splash)

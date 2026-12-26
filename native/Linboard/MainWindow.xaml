@@ -12,6 +12,7 @@
         WindowStyle="None"
         ResizeMode="NoResize"
         WindowState="Maximized"
+        Topmost="True"
         Background="#FFFFFF"
         FontFamily="Microsoft YaHei UI, Microsoft YaHei, Segoe UI"
         UseLayoutRounding="True"

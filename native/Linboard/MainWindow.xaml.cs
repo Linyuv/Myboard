@@ -35,6 +35,7 @@ public partial class MainWindow : Window
     };
 
     private readonly BoardView _board;
+    private readonly TopmostGuard _topmost;
     private bool _uiReady;
     private bool _syncing;
     private bool _syncingClear;
@@ -45,6 +46,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _topmost = new TopmostGuard(this);
         _board = Board;
         _board.UiStateChanged += (_, _) => SyncChrome();
         _board.BoardPressed += Board_BoardPressed;
@@ -52,6 +54,17 @@ public partial class MainWindow : Window
         UpdateAboutVersion();
         _uiReady = true;
         SyncChrome();
+    }
+
+    public void BringToFront()
+    {
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Maximized;
+        }
+        Show();
+        _topmost.Raise();
+        Activate();
     }
 
     private bool AnyPopupOpen =>
