@@ -88,3 +88,23 @@ jobs:
           name: Linboard-win-x64
           path: native/publish/Linboard-*.exe
           retention-days: 30
+
+      - name: Publish release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release:')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [xml]$project = Get-Content 'native/Linboard/Linboard.csproj'
+          $version = @($project.Project.PropertyGroup | ForEach-Object { $_.Version }) |
+            Where-Object { $_ } |
+            Select-Object -First 1
+          $tag = "v$version"
+          $asset = "native/publish/Linboard-$version.exe"
+
+          if (gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null) {
+            gh release upload $tag $asset --clobber --repo $env:GITHUB_REPOSITORY
+          }
+          else {
+            gh release create $tag $asset --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Linboard $version" --notes "Linboard $version（Windows x64，免安装单文件）"
+          }
