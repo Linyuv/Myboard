@@ -29,6 +29,7 @@ public sealed class BoardView : FrameworkElement
     private readonly List<Stroke> _selected = new();
     private readonly Dictionary<int, Stroke> _drawings = new();
     private readonly Dictionary<int, TouchInfo> _touches = new();
+    private readonly Dictionary<int, TouchDevice> _touchDevices = new();
 
     private int _historyIndex = -1;
     private int _pageIndex;
@@ -271,36 +272,49 @@ public sealed class BoardView : FrameworkElement
     protected override void OnTouchDown(TouchEventArgs e)
     {
         base.OnTouchDown(e);
+        var device = e.TouchDevice;
         var touchPoint = e.GetTouchPoint(this);
         var area = Math.Max(touchPoint.Bounds.Width, touchPoint.Bounds.Height);
         try
         {
-            e.TouchDevice.Capture(this);
+            device.Capture(this);
         }
         catch
         {
             // 捕获失败时仍可依赖窗口内的触摸事件继续处理。
         }
-        PointerDown(e.TouchDevice.Id, touchPoint.Position, area, true);
+        _touchDevices[device.Id] = device;
+        PointerDown(device.Id, touchPoint.Position, area, true);
         e.Handled = true;
     }
 
     protected override void OnTouchMove(TouchEventArgs e)
     {
         base.OnTouchMove(e);
+        var device = e.TouchDevice;
+        if (!_touchDevices.TryGetValue(device.Id, out var active) || !ReferenceEquals(active, device))
+        {
+            return;
+        }
         var touchPoint = e.GetTouchPoint(this);
         var area = Math.Max(touchPoint.Bounds.Width, touchPoint.Bounds.Height);
-        PointerMove(e.TouchDevice.Id, touchPoint.Position, area);
+        PointerMove(device.Id, touchPoint.Position, area);
         e.Handled = true;
     }
 
     protected override void OnTouchUp(TouchEventArgs e)
     {
         base.OnTouchUp(e);
-        PointerUp(e.TouchDevice.Id);
+        var device = e.TouchDevice;
+        if (!_touchDevices.TryGetValue(device.Id, out var active) || !ReferenceEquals(active, device))
+        {
+            return;
+        }
+        _touchDevices.Remove(device.Id);
+        PointerUp(device.Id);
         try
         {
-            e.TouchDevice.Capture(null);
+            device.Capture(null);
         }
         catch
         {
@@ -312,9 +326,15 @@ public sealed class BoardView : FrameworkElement
     protected override void OnLostTouchCapture(TouchEventArgs e)
     {
         base.OnLostTouchCapture(e);
-        if (_touches.ContainsKey(e.TouchDevice.Id))
+        var device = e.TouchDevice;
+        if (!_touchDevices.TryGetValue(device.Id, out var active) || !ReferenceEquals(active, device))
         {
-            PointerUp(e.TouchDevice.Id);
+            return;
+        }
+        _touchDevices.Remove(device.Id);
+        if (_touches.ContainsKey(device.Id))
+        {
+            PointerUp(device.Id);
         }
     }
 
@@ -415,6 +435,10 @@ public sealed class BoardView : FrameworkElement
 
         if (_tool == BoardTool.Pen)
         {
+            // 同一个 id 若还有没结束的旧笔迹，直接丢掉。
+            // 那不是同一笔，不能把新落笔的点追加到旧笔迹末尾，
+            // 否则会从上一次抬笔的位置拉一条直线到这次落笔的位置。
+            _drawings.Remove(id);
             var stroke = new Stroke(_penColor, _penSize);
             stroke.AddPoint(board);
             _drawings[id] = stroke;
@@ -480,6 +504,9 @@ public sealed class BoardView : FrameworkElement
         }
 
         var board = ToBoard(screenPoint);
+
+        // 没有有效按下事件的鼠标（按下不在画板上，后来才滑上来）不能往已有草稿里加点。
+        if (!isTouch && id == MouseId && !_mouseDown) return;
 
         if (_moving != null && _moving.OwnerId == id)
         {
@@ -918,6 +945,7 @@ public sealed class BoardView : FrameworkElement
         _historyIndex = index;
         _selected.Clear();
         _drawings.Clear();
+        _touchDevices.Clear();
         _eraserLasso = null;
         _selectLasso = null;
         _moving = null;
