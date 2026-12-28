@@ -542,7 +542,10 @@ public sealed class BoardView : FrameworkElement
         if (_drawings.TryGetValue(id, out var drawing))
         {
             var last = drawing.Points[^1];
-            if (Distance(last, board) >= 1)
+            // 触摸屏偶尔会在抬笔时补一个无效坐标，或者回跳到最后落笔位置。
+            // 这一跳会从笔迹末尾拉一条直线回到起点，看起来像首尾自动连起来。
+            // 正常书写的相邻采样点距离很小，超过阈值的一跳直接丢掉。
+            if (Distance(last, board) >= 1 && !IsJump(drawing, board))
             {
                 drawing.AddPoint(board);
                 InvalidateVisual();
@@ -980,6 +983,24 @@ public sealed class BoardView : FrameworkElement
         var dx = a.X - b.X;
         var dy = a.Y - b.Y;
         return Math.Sqrt(dx * dx + dy * dy);
+    }
+
+    private static bool IsJump(Stroke drawing, Point point)
+    {
+        var last = drawing.Points[^1];
+        var gap = Distance(last, point);
+        if (gap <= 80) return false;
+
+        // 用相邻点平均步长判断：一步远大于平时步长的，视为异常跳变。
+        if (drawing.Points.Count < 4) return gap > 200;
+        var total = 0.0;
+        var count = Math.Min(drawing.Points.Count - 1, 24);
+        for (var i = drawing.Points.Count - 1; i > drawing.Points.Count - 1 - count; i--)
+        {
+            total += Distance(drawing.Points[i], drawing.Points[i - 1]);
+        }
+        var average = total / count;
+        return gap > Math.Max(200, average * 30);
     }
 
     private static Pen CreateDashedPen(double thickness, double dash, double gap)

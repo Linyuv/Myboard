@@ -244,6 +244,9 @@
                 <Setter Property="Foreground" Value="{StaticResource GreenBrush}"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
               </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.4"/>
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -498,8 +501,8 @@
       <Border x:Name="SelectPopup" Style="{StaticResource PopupCardStyle}" Width="210" Visibility="Collapsed">
         <StackPanel>
           <TextBlock Style="{StaticResource PopupTitleStyle}" Text="选择"/>
-          <Button Style="{StaticResource ChoiceButtonStyle}" Content="删除选中" Click="DeleteSelectedBtn_Click"/>
-          <Button Style="{StaticResource ChoiceButtonStyle}" Content="取消选中" Click="ClearSelectionBtn_Click"/>
+          <Button x:Name="DeleteSelectedBtn" Style="{StaticResource ChoiceButtonStyle}" Content="删除选中" Click="DeleteSelectedBtn_Click"/>
+          <Button x:Name="ClearSelectionBtn" Style="{StaticResource ChoiceButtonStyle}" Content="取消选中" Click="ClearSelectionBtn_Click"/>
         </StackPanel>
       </Border>
 

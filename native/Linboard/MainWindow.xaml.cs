@@ -115,6 +115,9 @@ public partial class MainWindow : Window
             MenuModeToggle.IsChecked = _board.IsMulti;
             MenuModeToggle.Content = _board.IsMulti ? "多点" : "单点";
 
+            DeleteSelectedBtn.IsEnabled = _board.SelectedCount > 0;
+            ClearSelectionBtn.IsEnabled = _board.SelectedCount > 0;
+
             PenCustomSwatch.Background = ColorUtil.Brush(_board.PenColor);
             BgCustomSwatch.Background = ColorUtil.Brush(_board.BackgroundColor);
             RebuildPalette(PenPalette, PenColors, _board.PenColor, pickedColor =>
@@ -244,10 +247,12 @@ public partial class MainWindow : Window
 
     private void SelectBtn_Click(object sender, RoutedEventArgs e)
     {
+        var wasSelect = _board.Tool == BoardTool.Select;
         var wasOpen = SelectPopup.Visibility == Visibility.Visible;
         _board.SetTool(BoardTool.Select);
         ClosePopups();
-        if (!wasOpen)
+        // 第一次点“选择”只进入选择工具；选好之后再次点“选择”才弹出调整菜单。
+        if (wasSelect && !wasOpen)
         {
             OpenPopup(SelectPopup, SelectBtn);
         }
