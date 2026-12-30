@@ -127,20 +127,9 @@ public sealed class Stroke
         using (var ctx = geometry.Open())
         {
             ctx.BeginFigure(Points[0], false, false);
-            if (Points.Count == 2)
+            for (var i = 1; i < Points.Count; i++)
             {
-                ctx.LineTo(Points[1], true, true);
-            }
-            else
-            {
-                for (var i = 1; i < Points.Count - 1; i++)
-                {
-                    var current = Points[i];
-                    var next = Points[i + 1];
-                    var mid = new Point((current.X + next.X) / 2, (current.Y + next.Y) / 2);
-                    ctx.QuadraticBezierTo(current, mid, true, true);
-                }
-                ctx.LineTo(Points[^1], true, true);
+                ctx.LineTo(Points[i], true, false);
             }
         }
 
