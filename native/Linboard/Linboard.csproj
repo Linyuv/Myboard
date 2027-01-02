@@ -6,15 +6,15 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <AssemblyName>Linboard</AssemblyName>
+    <AssemblyName>WangYueBoard</AssemblyName>
     <RootNamespace>Linboard</RootNamespace>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
-    <Version>1.1.4</Version>
-    <AssemblyVersion>1.1.4.0</AssemblyVersion>
-    <FileVersion>1.1.4.0</FileVersion>
-    <Product>Linboard</Product>
-    <AssemblyTitle>Linboard</AssemblyTitle>
-    <Description>Linboard 白板</Description>
+    <Version>1.2.0</Version>
+    <AssemblyVersion>1.2.0.0</AssemblyVersion>
+    <FileVersion>1.2.0.0</FileVersion>
+    <Product>望月白板</Product>
+    <AssemblyTitle>望月白板</AssemblyTitle>
+    <Description>望月白板 - 轻量触摸白板</Description>
     <Company>Linyuv</Company>
     <Copyright>Copyright © 2026 Linyuv</Copyright>
     <LangVersion>latest</LangVersion>

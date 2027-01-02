@@ -46,15 +46,52 @@ public sealed class Stroke
 
     public void Draw(DrawingContext dc)
     {
-        if (Points.Count == 0) return;
+        var count = EffectivePointCount();
+        if (count == 0) return;
 
-        if (Points.Count == 1)
+        if (count == 1)
         {
             dc.DrawEllipse(GetBrush(), null, Points[0], Thickness / 2, Thickness / 2);
             return;
         }
 
-        dc.DrawGeometry(null, GetPen(), GetGeometry());
+        dc.DrawGeometry(null, GetPen(), GetGeometry(count));
+    }
+
+    /// <summary>
+    /// 收笔时去掉末尾“从远处一步跳回落笔点”的异常点。
+    /// 真实书写的回环会逐点靠近落点，不会一步跳回。
+    /// </summary>
+    public void TrimClosingTail()
+    {
+        while (Points.Count >= 3)
+        {
+            var start = Points[0];
+            var last = Points[^1];
+            var prev = Points[^2];
+            if (Distance(last, start) > 4) break;
+            if (Distance(prev, start) <= 10) break;
+            Points.RemoveAt(Points.Count - 1);
+            _geometry = null;
+        }
+    }
+
+    /// <summary>
+    /// 渲染时再兜底一次，确保任何情况下都不会画出“抬点连回落点”的线段。
+    /// </summary>
+    private int EffectivePointCount()
+    {
+        var count = Points.Count;
+        while (count >= 3)
+        {
+            var start = Points[0];
+            var last = Points[count - 1];
+            var prev = Points[count - 2];
+            if (Distance(last, start) > 4) break;
+            if (Distance(prev, start) <= 10) break;
+            count--;
+        }
+        return count;
     }
 
     public Rect GetBounds()
@@ -119,23 +156,31 @@ public sealed class Stroke
         return pen;
     }
 
-    private Geometry GetGeometry()
+    private Geometry GetGeometry(int count)
     {
         if (_geometry != null) return _geometry;
 
         var geometry = new StreamGeometry();
         using (var ctx = geometry.Open())
         {
-            ctx.BeginFigure(Points[0], false, false);
-            for (var i = 1; i < Points.Count; i++)
+            // 显式 isClosed:false：开口折线，首尾永不自动闭合。
+            ctx.BeginFigure(Points[0], isFilled: false, isClosed: false);
+            for (var i = 1; i < count; i++)
             {
-                ctx.LineTo(Points[i], true, false);
+                ctx.LineTo(Points[i], isStroked: true, isSmoothJoin: false);
             }
         }
 
         geometry.Freeze();
         _geometry = geometry;
         return geometry;
+    }
+
+    private static double Distance(Point a, Point b)
+    {
+        var dx = a.X - b.X;
+        var dy = a.Y - b.Y;
+        return Math.Sqrt(dx * dx + dy * dy);
     }
 }
 

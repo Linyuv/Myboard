@@ -13,10 +13,10 @@ public enum BoardTool
 
 public sealed class BoardView : FrameworkElement
 {
-    private const int MouseId = -1;
+    private const int MouseId = int.MinValue;
     private const double MinScale = 0.2;
     private const double MaxScale = 5.0;
-    private const int MaxHistory = 60;
+    private const int MaxHistory = 100;
 
     private static readonly double[] PenSizes = { 2, 4, 8 };
     private static readonly Brush SelectionBrush = ColorUtil.Brush(Color.FromRgb(0x2F, 0x7C, 0xF6));
@@ -25,11 +25,12 @@ public sealed class BoardView : FrameworkElement
 
     private readonly AppSettings _settings;
     private readonly List<Page> _pages = new();
-    private readonly List<HistoryEntry> _history = new();
+    private readonly List<HistoryAction> _history = new();
     private readonly List<Stroke> _selected = new();
     private readonly Dictionary<int, Stroke> _drawings = new();
     private readonly Dictionary<int, TouchInfo> _touches = new();
     private readonly Dictionary<int, TouchDevice> _touchDevices = new();
+    private readonly List<RemovedStroke> _eraseRemoved = new();
 
     private int _historyIndex = -1;
     private int _pageIndex;
@@ -53,6 +54,8 @@ public sealed class BoardView : FrameworkElement
 
     private Brush? _backgroundBrush;
     private Color _backgroundBrushColor;
+    private DrawingGroup? _strokeCache;
+    private bool _strokeCacheDirty = true;
 
     public BoardView()
     {
@@ -61,8 +64,7 @@ public sealed class BoardView : FrameworkElement
         _penColor = ColorUtil.FromHex(_settings.PenColor, Color.FromRgb(0x1E, 0x2A, 0x38));
         _penSize = NormalizePenSize(_settings.PenSize);
         _pages.Add(new Page(ColorUtil.FromHex(_settings.BackgroundColor, Colors.White)));
-        _history.Add(CaptureSnapshot());
-        _historyIndex = 0;
+        _historyIndex = -1;
         ClipToBounds = true;
     }
 
@@ -81,14 +83,14 @@ public sealed class BoardView : FrameworkElement
     public int PageIndex => _pageIndex;
     public int PageCount => _pages.Count;
     public int SelectedCount => _selected.Count;
-    public bool CanUndo => _historyIndex > 0;
+    public bool CanUndo => _historyIndex >= 0;
     public static IReadOnlyList<double> AvailablePenSizes => PenSizes;
 
     private Page CurrentPage => _pages[_pageIndex];
 
     private bool HasActiveInput =>
         _mouseDown || _touches.Count > 0 || _pinching || _drawings.Count > 0 ||
-        _moving != null || _selectLasso != null || _eraserLasso != null;
+        _moving != null || _selectLasso != null || _eraserLasso != null || _eraseChanged;
 
     public void SetTool(BoardTool tool)
     {
@@ -157,14 +159,21 @@ public sealed class BoardView : FrameworkElement
 
     public void Undo()
     {
-        if (_historyIndex <= 0 || HasActiveInput) return;
-        RestoreSnapshot(_history[_historyIndex - 1], _historyIndex - 1);
+        if (_historyIndex < 0 || HasActiveInput) return;
+        var action = _history[_historyIndex];
+        ApplyUndo(action);
+        _historyIndex--;
+        _selected.Clear();
+        _strokeCacheDirty = true;
+        InvalidateVisual();
+        NotifyChanged();
     }
 
     public void GoPage(int index)
     {
         if (HasActiveInput || index < 0 || index >= _pages.Count) return;
         _pageIndex = index;
+        _strokeCacheDirty = true;
         SetSelected(Array.Empty<Stroke>());
         InvalidateVisual();
         NotifyChanged();
@@ -173,47 +182,67 @@ public sealed class BoardView : FrameworkElement
     public void AddPage()
     {
         if (HasActiveInput) return;
+        var previous = _pageIndex;
         var background = CurrentPage.Background;
         _pages.Add(new Page(background));
         _pageIndex = _pages.Count - 1;
         SetSelected(Array.Empty<Stroke>());
-        PushHistory();
+        _strokeCacheDirty = true;
+        PushAction(new PageAddedAction(_pageIndex, previous));
         InvalidateVisual();
     }
 
     public void ClearCurrentPage()
     {
         if (HasActiveInput) return;
-        var changed = CurrentPage.Strokes.Count > 0;
-        if (!changed) return;
-        CurrentPage.Strokes.Clear();
+        var strokes = CurrentPage.Strokes;
+        if (strokes.Count == 0) return;
+        var items = new List<RemovedStroke>(strokes.Count);
+        // 按实际移除顺序记录：从后往前。撤销时反向插入即可还原原顺序。
+        for (var i = strokes.Count - 1; i >= 0; i--)
+        {
+            items.Add(new RemovedStroke(i, strokes[i]));
+        }
+        strokes.Clear();
         SetSelected(Array.Empty<Stroke>());
-        PushHistory();
+        _strokeCacheDirty = true;
+        PushAction(new StrokesRemovedAction(_pageIndex, items));
         InvalidateVisual();
     }
 
     public void ClearAllPages()
     {
         if (HasActiveInput) return;
+        var previous = _pageIndex;
         var background = CurrentPage.Background;
+        var oldPages = new List<Page>(_pages);
         _pages.Clear();
         _pages.Add(new Page(background));
         _pageIndex = 0;
         SetSelected(Array.Empty<Stroke>());
-        PushHistory();
+        _strokeCacheDirty = true;
+        PushAction(new PagesClearedAction(oldPages, previous));
         InvalidateVisual();
     }
 
     public void DeleteSelected()
     {
         if (_selected.Count == 0 || HasActiveInput) return;
-        var removed = CurrentPage.Strokes.RemoveAll(stroke => _selected.Contains(stroke));
-        if (removed > 0)
+        var strokes = CurrentPage.Strokes;
+        var selected = new HashSet<Stroke>(_selected);
+        var items = new List<RemovedStroke>();
+        for (var i = strokes.Count - 1; i >= 0; i--)
         {
-            SetSelected(Array.Empty<Stroke>());
-            PushHistory();
-            InvalidateVisual();
+            var stroke = strokes[i];
+            if (!selected.Contains(stroke)) continue;
+            items.Add(new RemovedStroke(i, stroke));
+            strokes.RemoveAt(i);
         }
+        if (items.Count == 0) return;
+        SetSelected(Array.Empty<Stroke>());
+        _strokeCacheDirty = true;
+        PushAction(new StrokesRemovedAction(_pageIndex, items));
+        InvalidateVisual();
     }
 
     public void ClearSelection()
@@ -236,10 +265,7 @@ public sealed class BoardView : FrameworkElement
         dc.PushTransform(new MatrixTransform(new Matrix(
             _viewScale, 0, 0, _viewScale, _viewX, _viewY)));
 
-        foreach (var stroke in CurrentPage.Strokes)
-        {
-            stroke.Draw(dc);
-        }
+        dc.DrawDrawing(GetStrokeCache());
         foreach (var stroke in _drawings.Values)
         {
             stroke.Draw(dc);
@@ -272,6 +298,7 @@ public sealed class BoardView : FrameworkElement
     protected override void OnTouchDown(TouchEventArgs e)
     {
         base.OnTouchDown(e);
+        e.Handled = true;
         var device = e.TouchDevice;
         var touchPoint = e.GetTouchPoint(this);
         var area = Math.Max(touchPoint.Bounds.Width, touchPoint.Bounds.Height);
@@ -285,12 +312,12 @@ public sealed class BoardView : FrameworkElement
         }
         _touchDevices[device.Id] = device;
         PointerDown(device.Id, touchPoint.Position, area, true);
-        e.Handled = true;
     }
 
     protected override void OnTouchMove(TouchEventArgs e)
     {
         base.OnTouchMove(e);
+        e.Handled = true;
         var device = e.TouchDevice;
         if (!_touchDevices.TryGetValue(device.Id, out var active) || !ReferenceEquals(active, device))
         {
@@ -299,12 +326,12 @@ public sealed class BoardView : FrameworkElement
         var touchPoint = e.GetTouchPoint(this);
         var area = Math.Max(touchPoint.Bounds.Width, touchPoint.Bounds.Height);
         PointerMove(device.Id, touchPoint.Position, area);
-        e.Handled = true;
     }
 
     protected override void OnTouchUp(TouchEventArgs e)
     {
         base.OnTouchUp(e);
+        e.Handled = true;
         var device = e.TouchDevice;
         if (!_touchDevices.TryGetValue(device.Id, out var active) || !ReferenceEquals(active, device))
         {
@@ -320,12 +347,12 @@ public sealed class BoardView : FrameworkElement
         {
             // 忽略已失效触摸设备的释放异常。
         }
-        e.Handled = true;
     }
 
     protected override void OnLostTouchCapture(TouchEventArgs e)
     {
         base.OnLostTouchCapture(e);
+        e.Handled = true;
         var device = e.TouchDevice;
         if (!_touchDevices.TryGetValue(device.Id, out var active) || !ReferenceEquals(active, device))
         {
@@ -341,9 +368,14 @@ public sealed class BoardView : FrameworkElement
     protected override void OnMouseDown(MouseButtonEventArgs e)
     {
         base.OnMouseDown(e);
-        if (e.ChangedButton != MouseButton.Left || _mouseDown || _pinching) return;
-        _mouseDown = true;
-        CaptureMouse();
+        if (e.ChangedButton != MouseButton.Left || _pinching) return;
+        if (!_mouseDown)
+        {
+            _mouseDown = true;
+            CaptureMouse();
+        }
+        // 即使上一笔的抬起事件丢了，也在这里把旧草稿收尾，
+        // 绝不让新落笔的点追加到旧笔迹上。
         PointerDown(MouseId, e.GetPosition(this), 0, false);
         e.Handled = true;
     }
@@ -359,17 +391,18 @@ public sealed class BoardView : FrameworkElement
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
         base.OnMouseUp(e);
-        if (!_mouseDown || e.ChangedButton != MouseButton.Left) return;
+        if (e.ChangedButton != MouseButton.Left) return;
+        if (!_mouseDown && !_drawings.ContainsKey(MouseId)) return;
         _mouseDown = false;
         PointerUp(MouseId);
-        ReleaseMouseCapture();
+        if (IsMouseCaptured) ReleaseMouseCapture();
         e.Handled = true;
     }
 
     protected override void OnLostMouseCapture(MouseEventArgs e)
     {
         base.OnLostMouseCapture(e);
-        if (!_mouseDown) return;
+        if (!_mouseDown && !_drawings.ContainsKey(MouseId)) return;
         _mouseDown = false;
         PointerUp(MouseId);
     }
@@ -433,12 +466,15 @@ public sealed class BoardView : FrameworkElement
 
         var board = ToBoard(screenPoint);
 
+        // 同一个 id 若还有没结束的旧笔迹，先把它正常收尾。
+        // 新落笔永远从新笔迹开始，不会接到旧笔迹末尾。
+        if (_drawings.Remove(id, out var stale))
+        {
+            FinishStroke(stale);
+        }
+
         if (_tool == BoardTool.Pen)
         {
-            // 同一个 id 若还有没结束的旧笔迹，直接丢掉。
-            // 那不是同一笔，不能把新落笔的点追加到旧笔迹末尾，
-            // 否则会从上一次抬笔的位置拉一条直线到这次落笔的位置。
-            _drawings.Remove(id);
             var stroke = new Stroke(_penColor, _penSize);
             stroke.AddPoint(board);
             _drawings[id] = stroke;
@@ -521,6 +557,7 @@ public sealed class BoardView : FrameworkElement
                 }
                 item.Stroke.SetPoints(moved);
             }
+            _strokeCacheDirty = true;
             InvalidateVisual();
             return;
         }
@@ -541,11 +578,10 @@ public sealed class BoardView : FrameworkElement
 
         if (_drawings.TryGetValue(id, out var drawing))
         {
-            var last = drawing.Points[^1];
-            // 触摸屏偶尔会在抬笔时补一个无效坐标，或者回跳到最后落笔位置。
-            // 这一跳会从笔迹末尾拉一条直线回到起点，看起来像首尾自动连起来。
-            // 正常书写的相邻采样点距离很小，超过阈值的一跳直接丢掉。
-            if (Distance(last, board) >= 1 && !IsJump(drawing, board))
+            // 正常书写的相邻采样点距离很小。抬笔时补出的无效坐标，
+            // 以及回跳到落笔位置的点，都不能追加进当前笔迹，
+            // 否则会从抬点拉一条直线回落点，看起来像首尾自动闭合。
+            if (!IsRejectedPoint(drawing, board))
             {
                 drawing.AddPoint(board);
                 InvalidateVisual();
@@ -578,17 +614,17 @@ public sealed class BoardView : FrameworkElement
             var moving = _moving;
             _moving = null;
             _selectOwnerId = null;
-            var changed = false;
+            var moves = new List<StrokeMove>();
             foreach (var item in moving.Items)
             {
-                if (item.Stroke.Points.Count == 0) continue;
-                if (Distance(item.Stroke.Points[0], item.Original[0]) > 0.5)
-                {
-                    changed = true;
-                    break;
-                }
+                if (item.Stroke.Points.Count != item.Original.Length) continue;
+                if (Distance(item.Stroke.Points[0], item.Original[0]) <= 0.5) continue;
+                moves.Add(new StrokeMove(item.Stroke, item.Original));
             }
-            if (changed) PushHistory();
+            if (moves.Count > 0)
+            {
+                PushAction(new StrokesMovedAction(_pageIndex, moves));
+            }
             InvalidateVisual();
             return;
         }
@@ -609,19 +645,15 @@ public sealed class BoardView : FrameworkElement
             _eraserLasso = null;
             _lassoOwnerId = null;
             var changed = EraseLasso(polygon);
-            if (changed) PushHistory();
+            if (changed) _eraseChanged = true;
+            CommitErase();
             InvalidateVisual();
             return;
         }
 
         if (_drawings.Remove(id, out var drawing))
         {
-            if (drawing.Points.Count > 0)
-            {
-                CurrentPage.Strokes.Add(drawing);
-                PushHistory();
-            }
-            InvalidateVisual();
+            FinishStroke(drawing);
             return;
         }
 
@@ -632,8 +664,7 @@ public sealed class BoardView : FrameworkElement
 
         if (_eraseChanged)
         {
-            _eraseChanged = false;
-            PushHistory();
+            CommitErase();
             InvalidateVisual();
         }
     }
@@ -650,6 +681,7 @@ public sealed class BoardView : FrameworkElement
                 item.Stroke.SetPoints(item.Original);
             }
             _moving = null;
+            _strokeCacheDirty = true;
         }
         _selectOwnerId = null;
         _selectLasso = null;
@@ -657,11 +689,7 @@ public sealed class BoardView : FrameworkElement
         _lassoOwnerId = null;
         _drawings.Clear();
 
-        if (_eraseChanged)
-        {
-            _eraseChanged = false;
-            PushHistory();
-        }
+        CommitErase();
 
         _pinchIds = new[] { points[0].Id, points[1].Id };
         foreach (var touch in _touches.Values)
@@ -754,8 +782,10 @@ public sealed class BoardView : FrameworkElement
                 }
             }
             if (!hit) continue;
+            _eraseRemoved.Add(new RemovedStroke(i, stroke));
             strokes.RemoveAt(i);
             _selected.Remove(stroke);
+            _strokeCacheDirty = true;
             changed = true;
         }
         return changed;
@@ -779,8 +809,10 @@ public sealed class BoardView : FrameworkElement
                 }
             }
             if (!hit) continue;
+            _eraseRemoved.Add(new RemovedStroke(i, stroke));
             strokes.RemoveAt(i);
             _selected.Remove(stroke);
+            _strokeCacheDirty = true;
             changed = true;
         }
         return changed;
@@ -901,13 +933,13 @@ public sealed class BoardView : FrameworkElement
             boardPoint.Y * _viewScale + _viewY);
     }
 
-    private void PushHistory()
+    private void PushAction(HistoryAction action)
     {
         if (_history.Count > _historyIndex + 1)
         {
             _history.RemoveRange(_historyIndex + 1, _history.Count - _historyIndex - 1);
         }
-        _history.Add(CaptureSnapshot());
+        _history.Add(action);
         _historyIndex = _history.Count - 1;
         if (_history.Count > MaxHistory)
         {
@@ -917,46 +949,106 @@ public sealed class BoardView : FrameworkElement
         NotifyChanged();
     }
 
-    private HistoryEntry CaptureSnapshot()
+    private void FinishStroke(Stroke drawing)
     {
-        var entry = new HistoryEntry { PageIndex = _pageIndex };
-        foreach (var page in _pages)
-        {
-            var pageCopy = new PageSnapshot { Background = page.Background };
-            foreach (var stroke in page.Strokes)
-            {
-                pageCopy.Strokes.Add(stroke.Clone());
-            }
-            entry.Pages.Add(pageCopy);
-        }
-        return entry;
+        drawing.TrimClosingTail();
+        if (drawing.Points.Count == 0) return;
+        CurrentPage.Strokes.Add(drawing);
+        _strokeCacheDirty = true;
+        PushAction(new StrokeAddedAction(_pageIndex, drawing));
+        InvalidateVisual();
     }
 
-    private void RestoreSnapshot(HistoryEntry snapshot, int index)
+    private void CommitErase()
     {
-        _pages.Clear();
-        foreach (var page in snapshot.Pages)
+        if (!_eraseChanged)
         {
-            var restored = new Page(page.Background);
-            foreach (var stroke in page.Strokes)
-            {
-                restored.Strokes.Add(stroke.Clone());
-            }
-            _pages.Add(restored);
+            _eraseRemoved.Clear();
+            return;
         }
-        _pageIndex = Math.Clamp(snapshot.PageIndex, 0, _pages.Count - 1);
-        _historyIndex = index;
-        _selected.Clear();
-        _drawings.Clear();
-        _touchDevices.Clear();
-        _eraserLasso = null;
-        _selectLasso = null;
-        _moving = null;
-        _lassoOwnerId = null;
-        _selectOwnerId = null;
         _eraseChanged = false;
-        InvalidateVisual();
-        NotifyChanged();
+        if (_eraseRemoved.Count == 0) return;
+        var items = new List<RemovedStroke>(_eraseRemoved);
+        _eraseRemoved.Clear();
+        PushAction(new StrokesRemovedAction(_pageIndex, items));
+    }
+
+    private void ApplyUndo(HistoryAction action)
+    {
+        switch (action)
+        {
+            case StrokeAddedAction added:
+                if (added.PageIndex >= 0 && added.PageIndex < _pages.Count)
+                {
+                    var strokes = _pages[added.PageIndex].Strokes;
+                    for (var i = strokes.Count - 1; i >= 0; i--)
+                    {
+                        if (!ReferenceEquals(strokes[i], added.Stroke)) continue;
+                        strokes.RemoveAt(i);
+                        break;
+                    }
+                    _pageIndex = added.PageIndex;
+                }
+                break;
+
+            case StrokesRemovedAction removed:
+                if (removed.PageIndex >= 0 && removed.PageIndex < _pages.Count)
+                {
+                    var strokes = _pages[removed.PageIndex].Strokes;
+                    for (var i = removed.Items.Count - 1; i >= 0; i--)
+                    {
+                        var item = removed.Items[i];
+                        strokes.Insert(
+                            Math.Clamp(item.Index, 0, strokes.Count),
+                            item.Stroke);
+                    }
+                    _pageIndex = removed.PageIndex;
+                }
+                break;
+
+            case StrokesMovedAction moved:
+                foreach (var move in moved.Moves)
+                {
+                    move.Stroke.SetPoints(move.OldPoints);
+                }
+                _pageIndex = Math.Clamp(moved.PageIndex, 0, _pages.Count - 1);
+                break;
+
+            case PageAddedAction addedPage:
+                if (addedPage.PageIndex >= 0 && addedPage.PageIndex < _pages.Count)
+                {
+                    _pages.RemoveAt(addedPage.PageIndex);
+                }
+                _pageIndex = Math.Clamp(addedPage.PreviousPageIndex, 0, _pages.Count - 1);
+                break;
+
+            case PagesClearedAction cleared:
+                _pages.Clear();
+                _pages.AddRange(cleared.Pages);
+                _pageIndex = Math.Clamp(cleared.PreviousPageIndex, 0, _pages.Count - 1);
+                break;
+        }
+    }
+
+    private DrawingGroup GetStrokeCache()
+    {
+        if (!_strokeCacheDirty && _strokeCache != null)
+        {
+            return _strokeCache;
+        }
+
+        var group = new DrawingGroup();
+        using (var dc = group.Open())
+        {
+            foreach (var stroke in CurrentPage.Strokes)
+            {
+                stroke.Draw(dc);
+            }
+        }
+        if (group.CanFreeze) group.Freeze();
+        _strokeCache = group;
+        _strokeCacheDirty = false;
+        return group;
     }
 
     private void SaveSettings()
@@ -1001,6 +1093,24 @@ public sealed class BoardView : FrameworkElement
         }
         var average = total / count;
         return gap > Math.Max(200, average * 30);
+    }
+
+    private static bool IsRejectedPoint(Stroke drawing, Point point)
+    {
+        var last = drawing.Points[^1];
+        var gap = Distance(last, point);
+        if (gap < 0.75) return true;
+
+        // 抬笔时补出的“回落笔位置”的采样点，无论笔画长短、
+        // 无论跳得多远，都直接拒绝。真实书写回环是逐点靠近落点的，
+        // 不会从远处一步跳回落点。
+        if (drawing.Points.Count >= 2)
+        {
+            var start = drawing.Points[0];
+            if (Distance(start, point) <= 4 && gap > 10) return true;
+        }
+
+        return IsJump(drawing, point);
     }
 
     private static Pen CreateDashedPen(double thickness, double dash, double gap)
@@ -1063,16 +1173,92 @@ public sealed class BoardView : FrameworkElement
         public Point[] Original { get; }
     }
 
-    private sealed class HistoryEntry
+    private abstract class HistoryAction
     {
-        public int PageIndex;
-        public List<PageSnapshot> Pages { get; } = new();
     }
 
-    private sealed class PageSnapshot
+    private sealed class StrokeAddedAction : HistoryAction
     {
-        public Color Background;
-        public List<Stroke> Strokes { get; } = new();
+        public StrokeAddedAction(int pageIndex, Stroke stroke)
+        {
+            PageIndex = pageIndex;
+            Stroke = stroke;
+        }
+
+        public int PageIndex { get; }
+        public Stroke Stroke { get; }
+    }
+
+    private readonly struct RemovedStroke
+    {
+        public RemovedStroke(int index, Stroke stroke)
+        {
+            Index = index;
+            Stroke = stroke;
+        }
+
+        public int Index { get; }
+        public Stroke Stroke { get; }
+    }
+
+    private sealed class StrokesRemovedAction : HistoryAction
+    {
+        public StrokesRemovedAction(int pageIndex, List<RemovedStroke> items)
+        {
+            PageIndex = pageIndex;
+            Items = items;
+        }
+
+        public int PageIndex { get; }
+        public List<RemovedStroke> Items { get; }
+    }
+
+    private sealed class StrokeMove
+    {
+        public StrokeMove(Stroke stroke, Point[] oldPoints)
+        {
+            Stroke = stroke;
+            OldPoints = oldPoints;
+        }
+
+        public Stroke Stroke { get; }
+        public Point[] OldPoints { get; }
+    }
+
+    private sealed class StrokesMovedAction : HistoryAction
+    {
+        public StrokesMovedAction(int pageIndex, List<StrokeMove> moves)
+        {
+            PageIndex = pageIndex;
+            Moves = moves;
+        }
+
+        public int PageIndex { get; }
+        public List<StrokeMove> Moves { get; }
+    }
+
+    private sealed class PageAddedAction : HistoryAction
+    {
+        public PageAddedAction(int pageIndex, int previousPageIndex)
+        {
+            PageIndex = pageIndex;
+            PreviousPageIndex = previousPageIndex;
+        }
+
+        public int PageIndex { get; }
+        public int PreviousPageIndex { get; }
+    }
+
+    private sealed class PagesClearedAction : HistoryAction
+    {
+        public PagesClearedAction(List<Page> pages, int previousPageIndex)
+        {
+            Pages = pages;
+            PreviousPageIndex = previousPageIndex;
+        }
+
+        public List<Page> Pages { get; }
+        public int PreviousPageIndex { get; }
     }
 }
 

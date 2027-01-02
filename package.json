@@ -1,8 +1,8 @@
 {
-  "name": "linboard",
-  "productName": "Linboard",
+  "name": "wangyue-board",
+  "productName": "望月白板",
   "version": "1.0.0",
-  "description": "Linboard - 黑科技白板（Electron 桌面版）",
+  "description": "望月白板 - 轻量触摸白板（Electron 旧版对照）",
   "main": "main.js",
   "author": "Linyuv",
   "license": "MIT",
@@ -15,9 +15,9 @@
     "electron-builder": "24.13.3"
   },
   "build": {
-    "appId": "com.linyuv.linboard",
-    "productName": "Linboard",
-    "artifactName": "Linboard-${version}-win-${arch}.${ext}",
+    "appId": "com.linyuv.wangyueboard",
+    "productName": "望月白板",
+    "artifactName": "WangYueBoard-${version}-win-${arch}.${ext}",
     "directories": {
       "output": "dist"
     },
@@ -40,7 +40,7 @@
       "icon": "renderer/icon.ico"
     },
     "portable": {
-      "artifactName": "Linboard-${version}.exe",
+      "artifactName": "WangYueBoard-${version}.exe",
       "requestExecutionLevel": "user"
     }
   }

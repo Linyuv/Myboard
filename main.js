@@ -1,10 +1,10 @@
-// Linboard — Electron 主进程（只用内置模块，零第三方依赖）
+// 望月白板 — Electron 主进程（仅旧版对照，旧名 Linboard）
 'use strict';
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 
-// 任务栏右键/进程名显示为 Linboard
-app.setName('Linboard');
+// 任务栏右键/进程名显示为 望月白板
+app.setName('WangYueBoard');
 
 let win = null;
 let splashWin = null;
@@ -30,7 +30,7 @@ function createWindow() {
     show: false,
     kiosk: false,
     backgroundColor: '#ffffff',
-    title: 'Linboard',
+    title: '望月白板',
     icon: path.join(__dirname, 'renderer', 'icon.ico'),
     autoHideMenuBar: true,
     webPreferences: {
@@ -41,7 +41,7 @@ function createWindow() {
     }
   });
   // 任务栏/系统菜单显示应用名
-  win.setTitle('Linboard');
+  win.setTitle('望月白板');
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => {
     win.setFullScreen(true);

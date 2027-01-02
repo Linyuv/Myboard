@@ -1,4 +1,4 @@
-name: Build Linboard
+name: Build WangYueBoard
 
 on:
   push:
@@ -35,9 +35,9 @@ jobs:
       - name: Smoke test
         shell: pwsh
         run: |
-          $exe = Join-Path $PWD 'native/publish/Linboard.exe'
+          $exe = Join-Path $PWD 'native/publish/WangYueBoard.exe'
           $errorLog = Join-Path $PWD 'native\publish\startup-error.log'
-          $env:LINBOARD_ERROR_LOG = $errorLog
+          $env:WANGYUE_ERROR_LOG = $errorLog
           $first = Start-Process -FilePath $exe -PassThru
           try {
             Start-Sleep -Seconds 8
@@ -45,17 +45,17 @@ jobs:
               if (Test-Path $errorLog) {
                 Get-Content $errorLog
               }
-              throw "Linboard 启动后立即退出，退出码 $($first.ExitCode)"
+              throw "望月白板启动后立即退出，退出码 $($first.ExitCode)"
             }
 
             $second = Start-Process -FilePath $exe -PassThru
             try {
               if (-not $second.WaitForExit(5000)) {
-                throw '第二个 Linboard 实例没有自动退出'
+                throw '第二个望月白板实例没有自动退出'
               }
               $first.Refresh()
               if ($first.HasExited) {
-                throw '第一个 Linboard 实例意外退出'
+                throw '第一个望月白板实例意外退出'
               }
             }
             finally {
@@ -80,13 +80,13 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($version)) {
             throw '无法从 Linboard.csproj 读取 Version'
           }
-          Move-Item -Force 'native/publish/Linboard.exe' "native/publish/Linboard-$version.exe"
+          Move-Item -Force 'native/publish/WangYueBoard.exe' "native/publish/WangYueBoard-$version.exe"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Linboard-win-x64
-          path: native/publish/Linboard-*.exe
+          name: WangYueBoard-win-x64
+          path: native/publish/WangYueBoard-*.exe
           retention-days: 30
 
       - name: Publish release
@@ -100,11 +100,11 @@ jobs:
             Where-Object { $_ } |
             Select-Object -First 1
           $tag = "v$version"
-          $asset = "native/publish/Linboard-$version.exe"
+          $asset = "native/publish/WangYueBoard-$version.exe"
 
           if (gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null) {
             gh release upload $tag $asset --clobber --repo $env:GITHUB_REPOSITORY
           }
           else {
-            gh release create $tag $asset --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Linboard $version" --notes "Linboard $version（Windows x64，免安装单文件）"
+            gh release create $tag $asset --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "望月白板 $version" --notes "望月白板 $version（Windows x64，免安装单文件）"
           }

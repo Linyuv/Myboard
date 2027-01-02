@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Linboard;
 
@@ -41,14 +42,20 @@ public partial class MainWindow : Window
     private bool _syncingClear;
     private bool _updatingColor;
     private Action<Color>? _colorPicked;
+    private Action? _confirmAction;
+    private bool _syncQueued;
+    private bool _penPaletteReady;
+    private bool _bgPaletteReady;
     private double _calibArea;
+    private static readonly Brush SwatchBorderBrush =
+        ColorUtil.Brush(Color.FromArgb(0x22, 0x00, 0x00, 0x00));
 
     public MainWindow()
     {
         InitializeComponent();
         _topmost = new TopmostGuard(this);
         _board = Board;
-        _board.UiStateChanged += (_, _) => SyncChrome();
+        _board.UiStateChanged += (_, _) => QueueSyncChrome();
         _board.BoardPressed += Board_BoardPressed;
 
         UpdateAboutVersion();
@@ -78,7 +85,8 @@ public partial class MainWindow : Window
     private bool AnyModalOverlayOpen =>
         CalibOverlay.Visibility == Visibility.Visible ||
         AboutOverlay.Visibility == Visibility.Visible ||
-        ColorOverlay.Visibility == Visibility.Visible;
+        ColorOverlay.Visibility == Visibility.Visible ||
+        ConfirmOverlay.Visibility == Visibility.Visible;
 
     private void SyncChrome()
     {
@@ -120,16 +128,8 @@ public partial class MainWindow : Window
 
             PenCustomSwatch.Background = ColorUtil.Brush(_board.PenColor);
             BgCustomSwatch.Background = ColorUtil.Brush(_board.BackgroundColor);
-            RebuildPalette(PenPalette, PenColors, _board.PenColor, pickedColor =>
-            {
-                _board.SetPenColor(pickedColor);
-                SyncChrome();
-            });
-            RebuildPalette(BgPalette, BackgroundColors, _board.BackgroundColor, pickedColor =>
-            {
-                _board.SetBackground(pickedColor);
-                SyncChrome();
-            });
+            if (_penPaletteReady) UpdatePaletteSelection(PenPalette, _board.PenColor);
+            if (_bgPaletteReady) UpdatePaletteSelection(BgPalette, _board.BackgroundColor);
         }
         finally
         {
@@ -137,32 +137,77 @@ public partial class MainWindow : Window
         }
     }
 
-    private void RebuildPalette(
-        WrapPanel panel,
-        IReadOnlyList<Color> colors,
-        Color selected,
-        Action<Color> onPicked)
+    private void QueueSyncChrome()
+    {
+        if (_syncQueued || Dispatcher.HasShutdownStarted) return;
+        _syncQueued = true;
+        Dispatcher.BeginInvoke(
+            DispatcherPriority.Render,
+            new Action(() =>
+            {
+                _syncQueued = false;
+                if (IsLoaded) SyncChrome();
+            }));
+    }
+
+    private void BuildPalette(WrapPanel panel, IReadOnlyList<Color> colors, Action<Color> onPicked)
     {
         panel.Children.Clear();
-        var selectedBrush = (Brush)FindResource("GreenBrush");
-        var normalBrush = new SolidColorBrush(Color.FromArgb(0x22, 0, 0, 0));
-        normalBrush.Freeze();
-
         foreach (var color in colors)
         {
             var button = new Button
             {
                 Style = (Style)FindResource("SwatchButtonStyle"),
                 Background = ColorUtil.Brush(color),
-                BorderBrush = color == selected ? selectedBrush : normalBrush,
-                BorderThickness = new Thickness(color == selected ? 2 : 1)
+                BorderBrush = SwatchBorderBrush,
+                BorderThickness = new Thickness(1),
+                Tag = color
             };
-            button.Click += (_, _) =>
-            {
-                onPicked(color);
-            };
+            button.Click += (_, _) => onPicked(color);
             panel.Children.Add(button);
         }
+    }
+
+    private void UpdatePaletteSelection(WrapPanel panel, Color selected)
+    {
+        var selectedBrush = (Brush)FindResource("AccentBrush");
+        foreach (var child in panel.Children)
+        {
+            if (child is not Button button || button.Tag is not Color color) continue;
+            var isSelected = color == selected;
+            button.BorderBrush = isSelected ? selectedBrush : SwatchBorderBrush;
+            button.BorderThickness = new Thickness(isSelected ? 2 : 1);
+        }
+    }
+
+    private void EnsurePenPalette()
+    {
+        if (!_penPaletteReady)
+        {
+            BuildPalette(PenPalette, PenColors, pickedColor =>
+            {
+                _board.SetPenColor(pickedColor);
+                UpdatePaletteSelection(PenPalette, pickedColor);
+                SyncChrome();
+            });
+            _penPaletteReady = true;
+        }
+        UpdatePaletteSelection(PenPalette, _board.PenColor);
+    }
+
+    private void EnsureBgPalette()
+    {
+        if (!_bgPaletteReady)
+        {
+            BuildPalette(BgPalette, BackgroundColors, pickedColor =>
+            {
+                _board.SetBackground(pickedColor);
+                UpdatePaletteSelection(BgPalette, pickedColor);
+                SyncChrome();
+            });
+            _bgPaletteReady = true;
+        }
+        UpdatePaletteSelection(BgPalette, _board.BackgroundColor);
     }
 
     private void Board_BoardPressed(object? sender, BoardPressedEventArgs e)
@@ -228,6 +273,7 @@ public partial class MainWindow : Window
         ClosePopups();
         if (!wasOpen)
         {
+            EnsurePenPalette();
             OpenPopup(PenPopup, PenBtn);
         }
         SyncChrome();
@@ -265,6 +311,7 @@ public partial class MainWindow : Window
         ClosePopups();
         if (!wasOpen)
         {
+            EnsureBgPalette();
             OpenPopup(BgPopup, BgBtn);
         }
         SyncChrome();
@@ -321,9 +368,35 @@ public partial class MainWindow : Window
 
     private void MenuClearAllBtn_Click(object sender, RoutedEventArgs e)
     {
-        _board.ClearAllPages();
         ClosePopups();
+        ShowConfirm(
+            "清空全部页面？所有页面上的笔迹都会被删除，可立即用“撤销”恢复。",
+            "清空",
+            () => _board.ClearAllPages());
         SyncChrome();
+    }
+
+    private void ShowConfirm(string message, string okText, Action action)
+    {
+        ConfirmMessage.Text = message;
+        ConfirmOkBtn.Content = okText;
+        _confirmAction = action;
+        ConfirmOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void ConfirmOkBtn_Click(object sender, RoutedEventArgs e)
+    {
+        ConfirmOverlay.Visibility = Visibility.Collapsed;
+        var action = _confirmAction;
+        _confirmAction = null;
+        action?.Invoke();
+        SyncChrome();
+    }
+
+    private void ConfirmCancelBtn_Click(object sender, RoutedEventArgs e)
+    {
+        ConfirmOverlay.Visibility = Visibility.Collapsed;
+        _confirmAction = null;
     }
 
     private void MenuAboutBtn_Click(object sender, RoutedEventArgs e)
@@ -446,6 +519,7 @@ public partial class MainWindow : Window
         OpenColorPicker(_board.PenColor, color =>
         {
             _board.SetPenColor(color);
+            if (_penPaletteReady) UpdatePaletteSelection(PenPalette, color);
             SyncChrome();
         });
     }
@@ -455,6 +529,7 @@ public partial class MainWindow : Window
         OpenColorPicker(_board.BackgroundColor, color =>
         {
             _board.SetBackground(color);
+            if (_bgPaletteReady) UpdatePaletteSelection(BgPalette, color);
             SyncChrome();
         });
     }
@@ -580,7 +655,12 @@ public partial class MainWindow : Window
 
         if (e.Key == Key.Escape)
         {
-            if (ColorOverlay.Visibility == Visibility.Visible)
+            if (ConfirmOverlay.Visibility == Visibility.Visible)
+            {
+                ConfirmCancelBtn_Click(this, new RoutedEventArgs());
+                e.Handled = true;
+            }
+            else if (ColorOverlay.Visibility == Visibility.Visible)
             {
                 ColorCancelBtn_Click(this, new RoutedEventArgs());
                 e.Handled = true;

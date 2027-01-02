@@ -38,6 +38,17 @@ public static class SettingsStore
         {
             var folder = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "WangYueBoard");
+            return Path.Combine(folder, "settings.json");
+        }
+    }
+
+    private static string LegacyFilePath
+    {
+        get
+        {
+            var folder = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 "Linboard");
             return Path.Combine(folder, "settings.json");
         }
@@ -45,25 +56,36 @@ public static class SettingsStore
 
     public static AppSettings Load()
     {
-        try
+        var loaded = TryLoad(FilePath);
+        if (loaded != null) return loaded;
+
+        // 从旧名称 Linboard 迁移设置。
+        var legacy = TryLoad(LegacyFilePath);
+        if (legacy != null)
         {
-            if (File.Exists(FilePath))
-            {
-                var text = File.ReadAllText(FilePath);
-                var loaded = JsonSerializer.Deserialize<AppSettings>(text, JsonOptions);
-                if (loaded != null)
-                {
-                    loaded.Normalize();
-                    return loaded;
-                }
-            }
-        }
-        catch
-        {
-            // 设置文件损坏时直接回退到默认值。
+            Save(legacy);
+            return legacy;
         }
 
         return new AppSettings();
+    }
+
+    private static AppSettings? TryLoad(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            var text = File.ReadAllText(path);
+            var loaded = JsonSerializer.Deserialize<AppSettings>(text, JsonOptions);
+            if (loaded == null) return null;
+            loaded.Normalize();
+            return loaded;
+        }
+        catch
+        {
+            // 设置文件损坏时回退到默认值。
+            return null;
+        }
     }
 
     public static void Save(AppSettings settings)

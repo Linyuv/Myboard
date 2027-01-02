@@ -1,4 +1,4 @@
-/* Linboard —— 白板逻辑
+/* 望月白板 —— 白板逻辑（旧版 Linboard 源码，仅作对照）
  * 笔 / 橡皮(圈选+橡皮) / 背景 / 选择 / 单点多点 / 清屏 / 撤销 / 多页
  * 点击工具按钮即选中并弹出二级菜单（再次点击收起）
  * 单点模式：双指缩放 + 平移；多点模式：多指同时书写
@@ -661,13 +661,13 @@
     m.innerHTML = `
       <div class="about-card">
         <div class="about-head">
-          <div class="about-logo"><img src="icon.png" alt="Linboard"></div>
+          <div class="about-logo"><img src="icon.png" alt="望月白板"></div>
           <div>
-            <div class="about-name">Linboard</div>
+            <div class="about-name">望月白板</div>
             <div class="about-ver">版本 1.0.0</div>
           </div>
         </div>
-        <div class="about-desc">白板工具</div>
+        <div class="about-desc">轻量触摸白板</div>
         <div class="about-foot">Electron · Windows x64</div>
         <div class="about-foot-row"><button class="about-close" id="aboutClose">关闭</button></div>
       </div>`;
