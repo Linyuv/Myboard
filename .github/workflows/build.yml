@@ -1,4 +1,4 @@
-name: Build WangYueBoard
+name: 构建望月白板
 
 on:
   push:
@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   build:
+    name: 构建
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,7 +19,7 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Publish native app
+      - name: 发布原生程序
         run: >
           dotnet publish native/Linboard/Linboard.csproj
           -c Release
@@ -32,7 +33,7 @@ jobs:
           -p:DebugSymbols=false
           -o native/publish
 
-      - name: Smoke test
+      - name: 冒烟测试
         shell: pwsh
         run: |
           $exe = Join-Path $PWD 'native/publish/WangYueBoard.exe'
@@ -70,7 +71,7 @@ jobs:
             }
           }
 
-      - name: Prepare artifact
+      - name: 准备构建产物
         shell: pwsh
         run: |
           [xml]$project = Get-Content 'native/Linboard/Linboard.csproj'
@@ -82,14 +83,14 @@ jobs:
           }
           Move-Item -Force 'native/publish/WangYueBoard.exe' "native/publish/WangYueBoard-$version.exe"
 
-      - name: Upload artifact
+      - name: 上传构建产物
         uses: actions/upload-artifact@v4
         with:
-          name: WangYueBoard-win-x64
+          name: 望月白板-win-x64
           path: native/publish/WangYueBoard-*.exe
           retention-days: 30
 
-      - name: Publish release
+      - name: 发布版本
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release:')
         shell: pwsh
         env:
